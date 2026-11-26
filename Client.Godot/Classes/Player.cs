@@ -34,13 +34,13 @@ public class Player {
         return null;
     }
 
-    public void AddPathFromArray(
+    public void SetPathFromArray(
         Array<Vector2I> path
     ) {
         Path = new(path);
     }
 
-    public void AddPathFromArray(
+    public void SetPathFromArray(
         Array<Array<int>> path
     ) {
         Path = new(path.ToList().ConvertAll(x => new Vector2I(x[0], x[1])));

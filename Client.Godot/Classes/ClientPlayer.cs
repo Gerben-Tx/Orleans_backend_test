@@ -121,7 +121,7 @@ public class ClientPlayer : Player {
         // Override path if we don't have one yet locally
         if (Path == null || PredictedPath == null) {
             GD.Print("Override path because we don't have one yet locally");
-            AddPathFromArray(serverPath);
+            SetPathFromArray(serverPath);
             return;
         }
 
@@ -171,7 +171,7 @@ public class ClientPlayer : Player {
 #endif
             PredictedPath = null;
             // AddPathFromArray(serverPathSliced);
-            AddPathFromArray(serverPath);
+            SetPathFromArray(serverPath);
             // TODO: Using `serverPath` causes way more teleporting compared to using `serverPathSliced`
             //  This is expected because that path is usually longer than the sliced path.
             //  But do we really want the longer path? 

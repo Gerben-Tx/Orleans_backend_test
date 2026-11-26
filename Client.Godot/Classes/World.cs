@@ -482,7 +482,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             ClientPlayer clientPlayer = (ClientPlayer)player;
             clientPlayer.ApplyServerReconciliation(vectorPath, nullableId);
         } else {
-            player.AddPathFromArray(vectorPath);
+            player.SetPathFromArray(vectorPath);
         }
     }
 
@@ -500,7 +500,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             // version of the path. If we did this it would override the local path
             // and the client player would teleport back.
             Player player = FindOrCreatePlayer(playerId, playerName, new Vector2(posX, posY), chunkId);
-            player.AddPathFromArray(path);
+            player.SetPathFromArray(path);
         } else {
             // Re-initialize chunk and player data if the client player joined a new chunk
             _currentChunkId = chunkId;
