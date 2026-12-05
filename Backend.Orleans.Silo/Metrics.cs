@@ -1,0 +1,41 @@
+using System.Diagnostics.Metrics;
+using Backend.Orleans.SharedContracts;
+
+namespace Backend.Orleans.Silo;
+
+public class Metrics : IMetrics {
+    public const string MeterName = "Backend.Orleans.Silo";
+    private readonly Counter<double> _jitterCounter;
+    private readonly Counter<double> _requiredLeadMillisecondsCounter;
+    private readonly Counter<int> _tickOffsetCounter;
+
+    public Metrics(
+        IMeterFactory meterFactory
+    ) {
+        Meter meter = meterFactory.Create(MeterName);
+        _tickOffsetCounter = meter.CreateCounter<int>($"{MeterName}.tick_offset");
+        _jitterCounter = meter.CreateCounter<double>($"{MeterName}.jitter");
+        _requiredLeadMillisecondsCounter = meter.CreateCounter<double>($"{MeterName}.required_lead_milliseconds");
+    }
+
+    public void IncrementTickOffsetCounter(
+        int value,
+        string playerId
+    ) {
+        _tickOffsetCounter.Add(value, new KeyValuePair<string, object?>("player.id", playerId));
+    }
+
+    public void IncrementJitterCounter(
+        double value,
+        string playerId
+    ) {
+        _jitterCounter.Add(value, new KeyValuePair<string, object?>("player.id", playerId));
+    }
+
+    public void IncrementRequiredLeadMillisecondsCounter(
+        double value,
+        string playerId
+    ) {
+        _requiredLeadMillisecondsCounter.Add(value, new KeyValuePair<string, object?>("player.id", playerId));
+    }
+}

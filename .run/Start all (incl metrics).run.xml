@@ -1,8 +1,10 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Start all" type="CompoundRunConfigurationType">
+  <configuration default="false" name="Start all (incl metrics)" type="CompoundRunConfigurationType">
     <toRun name="Player (john)" type="RunExe" />
     <toRun name="OrleansTest.SignalR: https" type="LaunchSettings" />
     <toRun name="OrleansTest.Silo" type="DotNetProject" />
+    <toRun name="Run Grafana" type="docker-deploy" />
+    <toRun name="Run Prometheus" type="docker-deploy" />
     <method v="2" />
   </configuration>
 </component>

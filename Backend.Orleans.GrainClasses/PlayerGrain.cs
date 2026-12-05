@@ -16,6 +16,7 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
     private static readonly TimeSpan RTT_SAMPLE_TIMEOUT = TimeSpan.FromSeconds(10); // TODO: Determine the right value
     private readonly List<PlayerInput> _inputs = new();
     private readonly ILogger<PlayerGrain> _logger;
+    private readonly IMetrics _metrics;
     private readonly IPathfindingService _pathFindingService;
     private readonly Dictionary<int, RttSample> _pendingRttSamples = new();
     private readonly IPersistentState<PlayerState> _playerState;
@@ -33,13 +34,15 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         ILogger<PlayerGrain> logger,
         IRealtimeUpdatesOrleans realtimeUpdates,
         IPathfindingService pathfindingService,
-        ITickManager tickManager
+        ITickManager tickManager,
+        IMetrics metrics
     ) : base(logger) {
         _playerState = playerState;
         _logger = logger;
         _realtimeUpdates = realtimeUpdates;
         _pathFindingService = pathfindingService;
         _tickManager = tickManager;
+        _metrics = metrics;
     }
 
     public async Task EnterChunk(
@@ -316,7 +319,17 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             .Where(elapsedMilliseconds => elapsedMilliseconds.HasValue)
             .Select(elapsedMilliseconds => elapsedMilliseconds!.Value)
             .ToArray();
-        int tickOffset = CalculateTickOffset(elapsedTimes, _tickManager.GetTicksPerSecond());
+        double jitter = 0;
+        double requiredLeadMilliseconds = 0;
+        int tickOffset = CalculateTickOffset(
+            elapsedTimes,
+            _tickManager.GetTicksPerSecond(),
+            ref jitter,
+            ref requiredLeadMilliseconds);
+
+        _metrics.IncrementTickOffsetCounter(tickOffset, await GetKey());
+        _metrics.IncrementJitterCounter(jitter, await GetKey());
+        _metrics.IncrementRequiredLeadMillisecondsCounter(requiredLeadMilliseconds, await GetKey());
 
         await _realtimeUpdates.SendTickOffset(
             await GetKey(),
@@ -327,7 +340,9 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
 
     internal static int CalculateTickOffset(
         IReadOnlyCollection<double> rttSamplesMilliseconds,
-        uint ticksPerSecond
+        uint ticksPerSecond,
+        ref double jitter,
+        ref double requiredLeadMilliseconds
     ) {
         double[] validSamples = rttSamplesMilliseconds
             .Where(sample => double.IsFinite(sample) && sample >= 0)
@@ -342,10 +357,10 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             smoothedRtt = (smoothingFactor * sample) + ((1 - smoothingFactor) * smoothedRtt);
         }
 
-        double jitter = validSamples.Average(sample => Math.Abs(sample - smoothedRtt));
+        jitter = validSamples.Average(sample => Math.Abs(sample - smoothedRtt));
         double tickDurationMilliseconds = 1000.0 / ticksPerSecond;
         double safetyMarginMilliseconds = tickDurationMilliseconds;
-        double requiredLeadMilliseconds = (smoothedRtt / 2) + jitter + safetyMarginMilliseconds;
+        requiredLeadMilliseconds = (smoothedRtt / 2) + jitter + safetyMarginMilliseconds;
         return (int)Math.Min(int.MaxValue, Math.Ceiling(requiredLeadMilliseconds / tickDurationMilliseconds));
     }
 

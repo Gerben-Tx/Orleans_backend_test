@@ -10,6 +10,10 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using Orleans.Configuration;
 
 using IHost host = new HostBuilder()
@@ -54,6 +58,10 @@ using IHost host = new HostBuilder()
                     options.TimestampFormat = "[HH:mm:ss.fff zzz] ";
                     options.SingleLine = true;
                 });
+                // logging.AddOpenTelemetry(options => {
+                //     options.SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("Backend.Orleans"))
+                //         .AddConsoleExporter();
+                // });
             })
             .Configure<GrainCollectionOptions>(options => {
                 options.CollectionQuantum = TimeSpan.FromSeconds(10);
@@ -72,7 +80,22 @@ using IHost host = new HostBuilder()
                 return connection.ServerProxy<IRealtimeUpdatesOrleans>();
             })
             .AddSingleton<IPathfindingService, PathfindingService>()
-            .AddActivatedSingleton<ITickManager, TickManager>();
+            .AddActivatedSingleton<ITickManager, TickManager>()
+            .AddSingleton<IMetrics, Metrics>()
+            .AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService("Backend.Orleans"))
+            .WithMetrics(metrics => metrics
+                .AddMeter(Metrics.MeterName)
+                .AddConsoleExporter()
+                .AddPrometheusHttpListener(options => {
+                    options.Port = 9184;
+                    options.ConfigureHttpListener = (_, listener) => {
+                        listener.Prefixes.Clear();
+                        listener.Prefixes.Add(
+                            $"http://+:{options.Port}/metrics/"); // Needs admin permissions. Needed for target "host.docker.internal" in prometheus
+                    };
+                })
+            );
     })
     .Build();
 await host.RunAsync();
