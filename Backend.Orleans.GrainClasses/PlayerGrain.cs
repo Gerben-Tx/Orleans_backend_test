@@ -19,7 +19,6 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
     private int _chunkVisibileRadius = 1;
     private Queue<SerializableVector2> _path = new();
     private string? _realtimeUpdatesConnectionId;
-    private Vector2? _targetDestination = null;
 
     public PlayerGrain(
         [PersistentState("player", "tableStore")]
