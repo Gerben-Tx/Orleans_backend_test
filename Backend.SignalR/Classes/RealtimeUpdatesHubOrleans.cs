@@ -17,11 +17,13 @@ public class RealtimeUpdatesHubOrleans : RealtimeUpdatesHub<IRealtimeUpdatesClie
     public async Task PlayerNewPathCreated(
         string groupName,
         string playerId,
-        int[][] path
+        int[][] path,
+        ulong? id
     ) {
-        Logger.LogDebug($"PlayerNewPathCreated received: {groupName}, {playerId}, {path})");
+        Logger.LogDebug(
+            $"PlayerNewPathCreated received: {groupName}, {playerId}, {string.Join(" | ", path.Select(row => $"[{string.Join(", ", row)}]"))}, {id}");
 
-        await _realtimeUpdatesHubClientContext.Clients.Group(groupName).PlayerNewPathCreated(playerId, path);
+        await _realtimeUpdatesHubClientContext.Clients.Group(groupName).PlayerNewPathCreated(playerId, path, id);
     }
 
     public async Task PlayerAddedToChunk(
@@ -34,7 +36,7 @@ public class RealtimeUpdatesHubOrleans : RealtimeUpdatesHub<IRealtimeUpdatesClie
         int[][] path
     ) {
         Logger.LogDebug(
-            $"PlayerAddedToChunk received: {groupName}, {playerId}, {playerName}, {chunkId}, ({posX},{posY}), {path}");
+            $"PlayerAddedToChunk received: {groupName}, {playerId}, {playerName}, {chunkId}, ({posX},{posY}), {string.Join(" | ", path.Select(row => $"[{string.Join(", ", row)}]"))}");
 
         await _realtimeUpdatesHubClientContext.Clients.Group(groupName)
             .PlayerAddedToChunk(playerId, playerName, chunkId, posX, posY, path);

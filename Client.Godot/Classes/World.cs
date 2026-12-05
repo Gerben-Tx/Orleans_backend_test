@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Backend.SignalR.SharedContracts;
 using Godot;
 using Godot.Collections;
+using Shared.Pathfinding;
 
 #if DEBUG
 using CommandLine;
@@ -21,6 +22,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private long _currentChunkId;
     private bool _initialized;
     private WorldChunkList _loadedChunks = [];
+    private PathfindingService _pathfindingService;
 
     private RandomNumberGenerator _randomNumberGenerator = new();
     private PackedScene _tileScene = GD.Load<PackedScene>("res://ground.tscn");
@@ -28,18 +30,23 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
 
     public Task PlayerNewPathCreated(
         string playerId,
-        int[][] path
+        int[][] path,
+        ulong? id
     ) {
         if (!_initialized) {
             return Task.CompletedTask;
         }
 
         GD.Print(
-            $"debug PlayerNewPathCreated: {playerId}, {string.Join(" | ", path.Select(row => $"[{string.Join(", ", row)}]"))}");
+            $"debug PlayerNewPathCreated: {playerId}, ({string.Join(" | ", path.Select(row => $"[{string.Join(", ", row)}]"))}), {id}");
         Array<Array<int>> pathConverted = ConvertPathToArray(path);
 
         // TODO: Move to a queue instead of handling this directly
-        CallDeferred(nameof(HandlePlayerNewPathCreated), playerId, pathConverted);
+        CallDeferred(
+            nameof(HandlePlayerNewPathCreated),
+            playerId,
+            pathConverted,
+            id ?? 0);
         return Task.CompletedTask;
     }
 
@@ -105,6 +112,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         GD.Print("Requesting world info...");
         _worldInfo = await ServerCommunicator.Instance.HubProxy.GetWorldInfo();
         _clientSimulation = new ClientSimulation(_worldInfo.CurrentTick, _worldInfo.TicksPerSecond, HandleTick);
+        _pathfindingService = new PathfindingService(
+            columns: _worldInfo.WorldSizeX * _worldInfo.ChunkSizeX,
+            rows: _worldInfo.WorldSizeY * _worldInfo.ChunkSizeX,
+            cellSize: _worldInfo.CellSize
+        );
         GD.Print("World info: " + _worldInfo);
 
         // Request current chunk id
@@ -189,7 +201,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             // Remove old ground chunks that are no longer visible
             // Create a new array to avoid "System.InvalidOperationException: Collection was modified; enumeration operation may not execute."
             IEnumerable<WorldChunk> chunksToUnload = [
-                .._loadedChunks.Where(loadedChunk =>
+                .. _loadedChunks.Where(loadedChunk =>
                         !visibleChunks.Select(visibleChunk => visibleChunk.ChunkId)
                             .Contains(loadedChunk.ChunkId) // Filter out chunks that are not visible anymore
                         && loadedChunk.ChunkId != _currentChunkId // Filter out the current chunk
@@ -250,11 +262,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             );
             AddChild(chunkNode);
 
-            for (int y = 0; y < _worldInfo.ChunkSizeY / Tile.TileSize.Y; y++) {
-                for (int x = 0; x < _worldInfo.ChunkSizeX / Tile.TileSize.X; x++) {
+            for (int y = 0; y < _worldInfo.ChunkSizeY / _worldInfo.CellSize; y++) {
+                for (int x = 0; x < _worldInfo.ChunkSizeX / _worldInfo.CellSize; x++) {
                     Vector2I tileClientPosition = new(
-                        chunkServerPosition.X + (x * Tile.TileSize.X),
-                        chunkServerPosition.Y + (y * Tile.TileSize.Y)
+                        chunkServerPosition.X + (x * _worldInfo.CellSize),
+                        chunkServerPosition.Y + (y * _worldInfo.CellSize)
                     );
 
                     MeshInstance3D tileMesh = _tileScene.Instantiate<MeshInstance3D>();
@@ -265,21 +277,22 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
                             tileClientPosition.Y
                         ));
                     DebugApplyColorToGroundBasedOnChunkId(tileMesh, worldChunk.ChunkId);
-                    if (x == _worldInfo.ChunkSizeX / Tile.TileSize.X / 2 &&
-                        y == _worldInfo.ChunkSizeY / Tile.TileSize.Y / 2) {
+                    if (x == _worldInfo.ChunkSizeX / _worldInfo.CellSize / 2 &&
+                        y == _worldInfo.ChunkSizeY / _worldInfo.CellSize / 2) {
                         DebugCreateChunkLabel(tileMesh, worldChunk.ChunkId);
                     }
 
-                    chunkNode.AddChild(tileMesh);
-
                     Tile groundTile = tileMesh as Node as Tile ??
                                       throw new InvalidOperationException("Ground is not a Tile!");
+                    groundTile.TileSize = new Vector2I(_worldInfo.CellSize, _worldInfo.CellSize);
                     groundTile.ServerPosition = tileClientPosition;
                     groundTile.WorldChunk = worldChunk;
                     groundTile.OnTileClicked += GroundTileOnOnTileClicked;
 #if DEBUG
                     groundTile.DebugCreateLabel();
 #endif
+                    chunkNode.AddChild(
+                        tileMesh); // Make sure to do this after setting up the tile (SetSize() must be called after TileSize is set)
                     worldChunk.Tiles.Add(groundTile);
                 }
             }
@@ -363,17 +376,18 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
 
         GD.Print($"Creating player {playerId} at ({playerPosition.X},{playerPosition.Y}) in chunk {chunkId}...");
 
-        Node3D playerNode = Player.CreatePlayerNode(
+        PlayerNode playerNode = Player.CreatePlayerNode(
             playerPosition,
             GetNode<Node>("/root/World/Players"),
             playerId,
-            playerName
+            playerName,
+            _worldInfo.TicksPerSecond
         );
 
         playerObj = new Player(playerId, playerName, playerNode);
         if (IsClientPlayer(playerId)) {
             // Convert player to a client player
-            _clientPlayer = new ClientPlayer(_clientSimulation, playerObj);
+            _clientPlayer = new ClientPlayer(_clientSimulation, playerObj, _pathfindingService);
 
             playerObj = _clientPlayer;
         }
@@ -424,20 +438,15 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     }
 
     private void UpdatePlayer(
-        string playerId,
+        Player player,
         int posX,
         int posY
     ) {
-        Node playersNode = GetNode<Node>("%Players");
-        Node3D playerNode = (Node3D)playersNode.FindChild(playerId);
-        if (playerNode == null) {
-            return;
-        }
-
         GD.Print(
-            $"Updating player {playerId} from ({playerNode.Position.X},{playerNode.Position.Y}) to ({posX},{posY})...");
+            $"Updating player {player.Id} from ({player.Position.X},{player.Position.Y}) to ({posX},{posY})...");
 
-        playerNode.Position = new Vector3(posX, 0, posY);
+        // player.Position = new Vector2I(posX, posY);
+        player.UpdatePosition(new Vector2I(posX, posY));
     }
 
     /// <summary>
@@ -454,12 +463,27 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
 
     private void HandlePlayerNewPathCreated(
         string playerId,
-        Array<Array<int>> path
+        Array<Array<int>> path,
+        ulong id
     ) {
-        // Update the path for the player
+        // Ugly, but ulong? is not a valid Godot.Variant
+        // so the callee (PlayerNewPathCreated) has to convert it to  a non-nullable ulong
+        ulong? nullableId = id;
+        if (nullableId == 0) {
+            nullableId = null;
+        }
+
         // TODO: replace this ugly hack. The player name also never gets updated after this...
         Player player = FindOrCreatePlayer(playerId, "Unknown", new Vector2(0, 0), 0);
-        player.AddPathFromArray(path);
+        Array<Vector2I> vectorPath = new(path.ToList().ConvertAll(x => new Vector2I(x[0], x[1])));
+
+        // Update the path for the player
+        if (IsClientPlayer(playerId)) {
+            ClientPlayer clientPlayer = (ClientPlayer)player;
+            clientPlayer.ApplyServerReconciliation(vectorPath, nullableId);
+        } else {
+            player.SetPathFromArray(vectorPath);
+        }
     }
 
     private async void HandlePlayerAddedToChunk(
@@ -470,10 +494,14 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         int posY,
         Array<Array<int>> path
     ) {
-        Player player = FindOrCreatePlayer(playerId, playerName, new Vector2(posX, posY), chunkId);
-        player.AddPathFromArray(path);
-
-        if (IsClientPlayer(playerId)) {
+        if (!IsClientPlayer(playerId)) {
+            // Update paths for other players
+            // Don't do this for the client player, since it already has it's own local
+            // version of the path. If we did this it would override the local path
+            // and the client player would teleport back.
+            Player player = FindOrCreatePlayer(playerId, playerName, new Vector2(posX, posY), chunkId);
+            player.SetPathFromArray(path);
+        } else {
             // Re-initialize chunk and player data if the client player joined a new chunk
             _currentChunkId = chunkId;
             await InitializeChunkAndPlayerData(chunkId);
@@ -488,39 +516,6 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     }
 
     private void HandleTick() {
-# if DEBUG
-        // Show players server position
-        // so we can match it to the client position
-        foreach (Player player in _players) {
-            if (!DisplayServer.WindowCanDraw()) {
-                // Ignore headless debug clients
-                continue;
-            }
-
-            PlayerPositionMessage? debugPlayerPositionMessage = Task.Run(() =>
-                    ServerCommunicator.Instance.HubProxy.DebugGetPlayerPosition(player.Name))
-                .GetAwaiter().GetResult();
-            // GD.Print($"Player position: {debugPlayerPositionMessage?.X}, {debugPlayerPositionMessage?.Y}");
-            if (debugPlayerPositionMessage != null) {
-                DebugDraw3D.DrawCapsule(
-                    new Vector3(debugPlayerPositionMessage.X, 0, debugPlayerPositionMessage.Y),
-                    Quaternion.Identity,
-                    0.5f,
-                    2.0f,
-                    new Color(1, 0, 0),
-                    1.0f);
-            }
-        }
-
-        // Show world info
-        WorldInfoMessage debugWorldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
-            .GetAwaiter().GetResult();
-        GetNode<Label>("%ServerTickLabel").Text = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
-        GetNode<Label>("%ClientTickLabel").Text = $"Client Tick: {_clientSimulation.Ticks}";
-        GetNode<Label>("%DifferenceTickLabel").Text =
-            $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
-# endif
-
         // Synchronize the client tick with the server tick periodically.
         // This prevents the client from being out of sync with the server
         // and never catching up.
@@ -530,16 +525,26 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             _clientSimulation.SynchronizeTicks(worldInfoMessage.CurrentTick);
         }
 
-        _players.ForEach(player => {
-            (player as ClientPlayer)?.HandleTick(_worldInfo);
+        _clientPlayer?.HandleTick(_worldInfo);
 
-            Vector2? nextPathPoint = player.GetNextPathPoint();
+        foreach (Player player in _players) {
+            Vector2I? nextPathPoint = player.GetNextPathPoint();
             if (nextPathPoint == null) {
                 return;
             }
 
-            UpdatePlayer(player.Id, (int)nextPathPoint.Value.X, (int)nextPathPoint.Value.Y);
-        });
+            UpdatePlayer(player, nextPathPoint.Value.X, nextPathPoint.Value.Y);
+        }
+
+#if DEBUG
+        // Show world info
+        WorldInfoMessage debugWorldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
+            .GetAwaiter().GetResult();
+        GetNode<Label>("%ServerTickLabel").Text = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
+        GetNode<Label>("%ClientTickLabel").Text = $"Client Tick: {_clientSimulation.Ticks}";
+        GetNode<Label>("%DifferenceTickLabel").Text =
+            $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
+#endif
     }
 
     private static Array<Array<int>> ConvertPathToArray(
