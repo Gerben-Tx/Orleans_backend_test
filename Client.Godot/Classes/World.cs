@@ -530,7 +530,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         foreach (Player player in _players) {
             Vector2I? nextPathPoint = player.GetNextPathPoint();
             if (nextPathPoint == null) {
-                return;
+                break;
             }
 
             UpdatePlayer(player, nextPathPoint.Value.X, nextPathPoint.Value.Y);
