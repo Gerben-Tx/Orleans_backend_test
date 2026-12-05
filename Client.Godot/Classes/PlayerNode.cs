@@ -26,6 +26,8 @@ public partial class PlayerNode : Node3D {
         Vector3 targetPosition = new(_newPosition.X, Position.Y, _newPosition.Y);
         float distanceToTarget = Position.DistanceTo(targetPosition);
 
+        GD.Print($"Distance to target: {distanceToTarget}"); // Lateral is always 5, diagonal ~7
+
         // Calculate movement speed based on distance to target and ticks per second
         // this way it always takes 1 tick to go to the target position (which should be 1 tile away)
         _movementSpeed = distanceToTarget * _ticksPerSecond;

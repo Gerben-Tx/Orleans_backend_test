@@ -19,6 +19,7 @@ public class ClientPlayer : Player {
     /// Used to compare against the path we get from the server to see if we need to update our path or not.
     /// </summary>
     private Array<Vector2I>? PredictedPath { get; set; }
+    private Array<Vector2I>? ServerPath { get; set; }
     private int _remainingPointsOnPath => Path?.Count ?? 0;
 
     public ClientPlayer(
@@ -84,6 +85,35 @@ public class ClientPlayer : Player {
         WorldInfoMessage worldInfo
     ) {
 #if DEBUG
+        PlayerPositionMessage? debugPlayerPositionMessage = Task.Run(() =>
+            ServerCommunicator.Instance.HubProxy.DebugGetPlayerPosition(Name)).GetAwaiter().GetResult();
+        if (debugPlayerPositionMessage != null) {
+            DebugDraw3D.DrawCapsule(
+                new Vector3(debugPlayerPositionMessage.X, 1, debugPlayerPositionMessage.Y),
+                Quaternion.Identity,
+                0.5f,
+                2.0f,
+                new Color(0, 0, 1),
+                1.0f);
+        }
+
+        if (PredictedPath != null) {
+            DebugDraw3D.DrawArrowPath(
+                PredictedPath.Select(vector2I => new Vector3(vector2I.X, 1, vector2I.Y)).ToArray(),
+                new Color(1, 0, 0),
+                duration: 4.0f,
+                is_absolute_size: true,
+                arrow_size: 1.5f);
+        }
+
+        if (ServerPath != null) {
+            DebugDraw3D.DrawArrowPath(
+                ServerPath.Select(vector2I => new Vector3(vector2I.X, 1, vector2I.Y)).ToArray(),
+                new Color(0, 0, 1),
+                duration: 4.0f,
+                is_absolute_size: true,
+                arrow_size: 1.5f);
+        }
 
         #region Move debug clients into random positions
 
@@ -118,6 +148,8 @@ public class ClientPlayer : Player {
             return;
         }
 
+        ServerPath = serverPath;
+
         // Override path if we don't have one yet locally
         if (Path == null || PredictedPath == null) {
             GD.Print("Override path because we don't have one yet locally");
@@ -148,6 +180,7 @@ public class ClientPlayer : Player {
             $"Server sliced path:    {string.Join(" | ", serverPathSliced.Select(row => $"[{string.Join(", ", row)}]"))}");
 #endif
 
+        bool predictedPathValid = false;
         foreach (Vector2I serverVector in serverPathSliced) {
             int serverIndex = serverPathSliced.IndexOf(serverVector);
 
@@ -155,51 +188,28 @@ public class ClientPlayer : Player {
             Vector2 clientVector = predictedPathSliced[serverIndex];
             if (clientVector.Equals(serverVector)) {
                 // Client vector and server match, so continue to next vector
-#if DEBUG
-                GD.Print("Predicted vector and server match, so continue to next vector");
-#endif
+                predictedPathValid = true;
                 continue;
             }
 
             // Predicted path doesn't match server path, override path with server path
-            GD.Print("Predicted path doesn't match server path, override path with server path");
-#if DEBUG
-            DebugDraw2D.Config.TextBlockOffset = new Vector2I(
-                (int)PlayerNode.GetViewport().GetVisibleRect().Size.X / 2,
-                (int)PlayerNode.GetViewport().GetVisibleRect().Size.Y / 2);
-            DebugDraw2D.SetText("Overriding path!", duration: 3);
-#endif
-            PredictedPath = null;
-            // AddPathFromArray(serverPathSliced);
-            SetPathFromArray(serverPath);
-            // TODO: Using `serverPath` causes way more teleporting compared to using `serverPathSliced`
-            //  This is expected because that path is usually longer than the sliced path.
-            //  But do we really want the longer path? 
-            //  I think so.. otherwise we might be following an "illegal" path which has the same destination
-            //  So how would we solve the issue of teleporting back?
-            //  Should we wait in place like suggested below?
-
+            predictedPathValid = false;
             break;
         }
 
-        // TODO: if we are more than X points away from the server pos, we should teleport back / wait in place
-        //  For this we need to know what the current server position is.
-        //  We could determine this from the server path, since it starts from the current position (or close to it).
-        //  If our current position is more than X points away from the server path start, we should teleport back / wait in place.
+        if (predictedPathValid) {
+            return; // Don't do anything if predicted path is valid
+        }
 
-        // TODO: should we update the CachedPath with the server path if all vectors match?
-
-        // TODO: issue:
-        //  When you click 3 times on different places with a ~second in between, the paths don't match 
-        //  Example;
-        //   Remaining points on path: 0
-        //   Current position: [245, 45]
-        //   Current path:
-        //   Predicted path:        [(252, 40)] | [(251, 41)] | [(250, 42)] | [(249, 43)] | [(248, 44)] | [(247, 44)] | [(246, 45)] | [(245, 45)]
-        //   Predicted sliced path: [(252, 40)] | [(251, 41)] | [(250, 42)] | [(249, 43)] | [(248, 44)] | [(247, 44)] | [(246, 45)] | [(245, 45)]
-        //   Server path:           [(253, 38)] | [(252, 39)] | [(251, 40)] | [(250, 41)] | [(249, 42)] | [(248, 43)] | [(247, 44)] | [(246, 45)] | [(245, 45)]
-        //   Server sliced path:    [(253, 38)] | [(252, 39)] | [(251, 40)] | [(250, 41)] | [(249, 42)] | [(248, 43)] | [(247, 44)] | [(246, 45)] | [(245, 45)]
-        //  I think this is due to the client already being somewhere else when creating it's 3rd path.
-        //  To fix this we can 
+        GD.Print("Predicted path doesn't match server path, override path with server path");
+#if DEBUG
+        DebugDraw2D.Config.TextBlockOffset = new Vector2I(
+            (int)PlayerNode.GetViewport().GetVisibleRect().Size.X / 2,
+            (int)PlayerNode.GetViewport().GetVisibleRect().Size.Y / 2);
+        DebugDraw2D.SetText("Overriding path!", duration: 3);
+#endif
+        PredictedPath = null;
+        SetPathFromArray(serverPathSliced);
+        // SetPathFromArray(serverPath);
     }
 }

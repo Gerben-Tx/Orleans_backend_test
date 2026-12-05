@@ -516,39 +516,6 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     }
 
     private void HandleTick() {
-# if DEBUG
-        // Show players server position
-        // so we can match it to the client position
-        foreach (Player player in _players) {
-            if (!DisplayServer.WindowCanDraw()) {
-                // Ignore headless debug clients
-                continue;
-            }
-
-            PlayerPositionMessage? debugPlayerPositionMessage = Task.Run(() =>
-                    ServerCommunicator.Instance.HubProxy.DebugGetPlayerPosition(player.Name))
-                .GetAwaiter().GetResult();
-            // GD.Print($"Player position: {debugPlayerPositionMessage?.X}, {debugPlayerPositionMessage?.Y}");
-            if (debugPlayerPositionMessage != null) {
-                DebugDraw3D.DrawCapsule(
-                    new Vector3(debugPlayerPositionMessage.X, 1, debugPlayerPositionMessage.Y),
-                    Quaternion.Identity,
-                    0.5f,
-                    2.0f,
-                    new Color(0, 0, 0.7f),
-                    1.0f);
-            }
-        }
-
-        // Show world info
-        WorldInfoMessage debugWorldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
-            .GetAwaiter().GetResult();
-        GetNode<Label>("%ServerTickLabel").Text = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
-        GetNode<Label>("%ClientTickLabel").Text = $"Client Tick: {_clientSimulation.Ticks}";
-        GetNode<Label>("%DifferenceTickLabel").Text =
-            $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
-# endif
-
         // Synchronize the client tick with the server tick periodically.
         // This prevents the client from being out of sync with the server
         // and never catching up.
@@ -558,16 +525,26 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             _clientSimulation.SynchronizeTicks(worldInfoMessage.CurrentTick);
         }
 
-        _players.ForEach(player => {
-            (player as ClientPlayer)?.HandleTick(_worldInfo);
+        _clientPlayer?.HandleTick(_worldInfo);
 
-            Vector2? nextPathPoint = player.GetNextPathPoint();
+        foreach (Player player in _players) {
+            Vector2I? nextPathPoint = player.GetNextPathPoint();
             if (nextPathPoint == null) {
                 return;
             }
 
-            UpdatePlayer(player, (int)nextPathPoint.Value.X, (int)nextPathPoint.Value.Y);
-        });
+            UpdatePlayer(player, nextPathPoint.Value.X, nextPathPoint.Value.Y);
+        }
+
+#if DEBUG
+        // Show world info
+        WorldInfoMessage debugWorldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
+            .GetAwaiter().GetResult();
+        GetNode<Label>("%ServerTickLabel").Text = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
+        GetNode<Label>("%ClientTickLabel").Text = $"Client Tick: {_clientSimulation.Ticks}";
+        GetNode<Label>("%DifferenceTickLabel").Text =
+            $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
+#endif
     }
 
     private static Array<Array<int>> ConvertPathToArray(
