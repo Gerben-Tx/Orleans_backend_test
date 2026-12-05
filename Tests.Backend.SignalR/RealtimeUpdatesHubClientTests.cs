@@ -476,6 +476,45 @@ public class RealtimeUpdatesHubClientTests : TestKitBase {
     }
 
     [Fact]
+    public async Task OnPong_ShouldForwardToThePlayerRegisteredOnTheConnection() {
+        // Arrange
+        int sampleIndex = 3;
+        Mock<IPlayerRegistry> playerRegistryMock = new();
+        Mock<IPlayerGrain> playerGrainMock = new();
+        _orleansClientMock.Setup(x => x.GetGrain<IPlayerRegistry>(Guid.Empty, null))
+            .Returns(playerRegistryMock.Object);
+        playerRegistryMock.Setup(x => x.FindPlayerByName(PlayerName))
+            .ReturnsAsync(playerGrainMock.Object)
+            .Verifiable(Times.Once);
+        playerGrainMock.Setup(x => x.OnPong(sampleIndex))
+            .Returns(Task.CompletedTask)
+            .Verifiable(Times.Once);
+
+        // Act
+        await _realtimeUpdatesHubClient.OnPong(PlayerName, sampleIndex);
+
+        // Assert
+        playerRegistryMock.Verify();
+        playerGrainMock.Verify();
+    }
+
+    [Fact]
+    public async Task OnPong_ShouldIgnoreConnectionsWithoutARegisteredPlayer() {
+        // Arrange
+        var contextMock = new Mock<HubCallerContext>();
+        _realtimeUpdatesHubClient.Context = contextMock.Object;
+        contextMock.Setup(x => x.Items).Returns(new Dictionary<object, object?>());
+
+        // Act
+        await _realtimeUpdatesHubClient.OnPong(PlayerName, 3);
+
+        // Assert
+        _orleansClientMock.Verify(
+            x => x.GetGrain<IPlayerRegistry>(Guid.Empty, null),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task RegisterPlayerGrain_ShouldCreateNew_WhenNotFound() {
         // Arrange
 

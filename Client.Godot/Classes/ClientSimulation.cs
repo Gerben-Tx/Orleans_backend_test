@@ -4,13 +4,6 @@ namespace Client.Godot.Classes;
 
 public class ClientSimulation {
     /// <summary>
-    /// The offset between the server ticks and the client ticks. This is needed to make sure the client is always running in the future.
-    /// This accounts for potentially laggy clients.
-    /// // TODO: this should be calculated by the server because it is unique per client (lag calculation)
-    /// </summary>
-    private const int TickOffset = 10;
-
-    /// <summary>
     /// Maximum number of simulation steps per frame.
     /// If needed, we can perform multiple simulation steps per frame
     /// (for example, when we accumulated multiple ticks due to a lagging process).
@@ -27,6 +20,12 @@ public class ClientSimulation {
     /// Accumulates the time between frames and is decremented on each frame by the <see cref="_tickDurationSeconds"/>
     /// </summary>
     private double _accumulator;
+    /// <summary>
+    /// The offset between the server ticks and the client ticks. This is needed to make sure the client is always running in the future.
+    /// This accounts for potentially laggy clients.
+    /// // TODO: this should be calculated by the server because it is unique per client (lag calculation)
+    /// </summary>
+    private int _tickOffset = 10;
     public ulong Ticks { get; private set; }
 
     public ClientSimulation(
@@ -74,6 +73,21 @@ public class ClientSimulation {
     public void SynchronizeTicks(
         ulong ticks
     ) {
-        Ticks = ticks + TickOffset;
+        Ticks = ticks + (ulong)_tickOffset;
+    }
+
+    public void UpdateTickOffset(
+        int tickOffset
+    ) {
+        ulong previousTickOffset = (ulong)_tickOffset;
+        _tickOffset = Math.Max(0, tickOffset);
+
+        if (Ticks >= previousTickOffset) {
+            Ticks -= previousTickOffset;
+        } else {
+            Ticks = 0;
+        }
+
+        Ticks += (ulong)_tickOffset;
     }
 }

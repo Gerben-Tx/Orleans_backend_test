@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Backend.Orleans.SharedContracts;
@@ -10,13 +11,19 @@ using Path = Roy_T.AStar.Paths.Path;
 namespace Backend.Orleans.GrainClasses;
 
 public class PlayerGrain : BaseGrain, IPlayerGrain {
+    private const int RttSampleWindowSize = 10; // TODO: Determine the right value
+    private const int MaxPendingRttSamples = 10; // TODO: Determine the right value
+    private static readonly TimeSpan RTT_SAMPLE_TIMEOUT = TimeSpan.FromSeconds(10); // TODO: Determine the right value
     private readonly List<PlayerInput> _inputs = new();
     private readonly ILogger<PlayerGrain> _logger;
     private readonly IPathfindingService _pathFindingService;
+    private readonly Dictionary<int, RttSample> _pendingRttSamples = new();
     private readonly IPersistentState<PlayerState> _playerState;
     private readonly IRealtimeUpdatesOrleans _realtimeUpdates;
+    private readonly List<RttSample> _rttSamples = new(RttSampleWindowSize);
     private readonly ITickManager _tickManager;
     private int _chunkVisibileRadius = 1;
+    private int _nextRttSampleIndex;
     private Queue<SerializableVector2> _path = new();
     private string? _realtimeUpdatesConnectionId;
 
@@ -122,6 +129,9 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
 
         // Simulate movement
         await MovementUpdate();
+
+        // // Calculate tick offset
+        await SendPing(currentTick);
     }
 
     public Task<SerializableVector2> GetPosition() {
@@ -231,6 +241,112 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         _inputs.Add(new MovementInput(destinationX, destinationY, tick, id));
 
         return Task.CompletedTask;
+    }
+
+    public async Task OnPong(
+        int sampleIndex
+    ) {
+        if (!_pendingRttSamples.Remove(sampleIndex, out RttSample? rttSample)) {
+            return;
+        }
+
+        long endTime = Stopwatch.GetTimestamp();
+        if (Stopwatch.GetElapsedTime(rttSample.StartTime, endTime) > RTT_SAMPLE_TIMEOUT) {
+            return;
+        }
+
+        rttSample.EndTime = endTime;
+        if (rttSample.GetElapsedMilliseconds() is not double elapsedMilliseconds ||
+            !double.IsFinite(elapsedMilliseconds) ||
+            elapsedMilliseconds < 0) {
+            return;
+        }
+
+        if (_rttSamples.Count == RttSampleWindowSize) {
+            _rttSamples.RemoveAt(0);
+        }
+
+        _rttSamples.Add(rttSample);
+
+        if (_rttSamples.Count < RttSampleWindowSize) {
+            return;
+        }
+
+        await CalculateOffset(_rttSamples.ToArray());
+    }
+
+    private async Task SendPing(
+        ulong currentTick
+    ) {
+        if (currentTick % 5 != 0) {
+            return;
+        }
+
+        long startTime = Stopwatch.GetTimestamp();
+        foreach (KeyValuePair<int, RttSample> pendingSample in _pendingRttSamples.ToArray()) {
+            if (Stopwatch.GetElapsedTime(pendingSample.Value.StartTime, startTime) > RTT_SAMPLE_TIMEOUT) {
+                _pendingRttSamples.Remove(pendingSample.Key);
+            }
+        }
+
+        if (_pendingRttSamples.Count >= MaxPendingRttSamples) {
+            KeyValuePair<int, RttSample> oldestSample = _pendingRttSamples.MinBy(sample => sample.Value.StartTime);
+            _pendingRttSamples.Remove(oldestSample.Key);
+        }
+
+        int sampleIndex = _nextRttSampleIndex++;
+        while (_pendingRttSamples.ContainsKey(sampleIndex)) {
+            sampleIndex = _nextRttSampleIndex++;
+        }
+
+        _pendingRttSamples.Add(sampleIndex, new RttSample(startTime));
+
+        await _realtimeUpdates.SendPing(
+            await GetKey(),
+            this.GetPrimaryKeyString(),
+            sampleIndex
+        );
+    }
+
+    private async Task CalculateOffset(
+        RttSample[] rttSamples
+    ) {
+        double[] elapsedTimes = rttSamples
+            .Select(sample => sample.GetElapsedMilliseconds())
+            .Where(elapsedMilliseconds => elapsedMilliseconds.HasValue)
+            .Select(elapsedMilliseconds => elapsedMilliseconds!.Value)
+            .ToArray();
+        int tickOffset = CalculateTickOffset(elapsedTimes, _tickManager.GetTicksPerSecond());
+
+        await _realtimeUpdates.SendTickOffset(
+            await GetKey(),
+            this.GetPrimaryKeyString(),
+            tickOffset
+        );
+    }
+
+    internal static int CalculateTickOffset(
+        IReadOnlyCollection<double> rttSamplesMilliseconds,
+        uint ticksPerSecond
+    ) {
+        double[] validSamples = rttSamplesMilliseconds
+            .Where(sample => double.IsFinite(sample) && sample >= 0)
+            .ToArray();
+        if (validSamples.Length == 0 || ticksPerSecond == 0) {
+            return 0;
+        }
+
+        const double smoothingFactor = 0.2; // TODO: Determine the right value
+        double smoothedRtt = validSamples[0];
+        foreach (double sample in validSamples.Skip(1)) {
+            smoothedRtt = (smoothingFactor * sample) + ((1 - smoothingFactor) * smoothedRtt);
+        }
+
+        double jitter = validSamples.Average(sample => Math.Abs(sample - smoothedRtt));
+        double tickDurationMilliseconds = 1000.0 / ticksPerSecond;
+        double safetyMarginMilliseconds = tickDurationMilliseconds;
+        double requiredLeadMilliseconds = (smoothedRtt / 2) + jitter + safetyMarginMilliseconds;
+        return (int)Math.Min(int.MaxValue, Math.Ceiling(requiredLeadMilliseconds / tickDurationMilliseconds));
     }
 
     public override async Task OnActivateAsync(

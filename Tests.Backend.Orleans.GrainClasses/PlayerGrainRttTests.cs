@@ -1,0 +1,57 @@
+using System.Diagnostics;
+using Backend.Orleans.GrainClasses;
+
+namespace Tests.Backend.Orleans.GrainClasses;
+
+public class PlayerGrainRttTests {
+    [Theory]
+    [InlineData(5, 2)]
+    [InlineData(10, 2)]
+    [InlineData(20, 3)]
+    public void CalculateTickOffset_ShouldUseConfiguredTickRate(
+        uint ticksPerSecond,
+        int expectedOffset
+    ) {
+        double[] rttSamples = [150, 150, 150, 150, 150, 150, 150, 150, 150, 150];
+
+        int tickOffset = PlayerGrain.CalculateTickOffset(rttSamples, ticksPerSecond);
+
+        Assert.Equal(expectedOffset, tickOffset);
+    }
+
+    [Fact]
+    public void CalculateTickOffset_ShouldIgnoreInvalidSamplesAndZeroTickRate() {
+        double[] invalidSamples = [double.NaN, double.PositiveInfinity, -1];
+
+        Assert.Equal(0, PlayerGrain.CalculateTickOffset(invalidSamples, 5));
+        Assert.Equal(0, PlayerGrain.CalculateTickOffset([100], 0));
+    }
+
+    [Fact]
+    public void CalculateTickOffset_ShouldIncludeAverageDeviationAsJitter() {
+        double[] rttSamples = [100, 100, 100, 100, 100, 100, 100, 100, 100, 300];
+
+        int tickOffset = PlayerGrain.CalculateTickOffset(rttSamples, 20);
+
+        Assert.Equal(4, tickOffset);
+    }
+
+    [Fact]
+    public void CalculateTickOffset_ShouldUseSmoothedRttAndSafetyMargin() {
+        double[] rttSamples = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
+
+        int tickOffset = PlayerGrain.CalculateTickOffset(rttSamples, 5);
+
+        Assert.Equal(2, tickOffset);
+    }
+
+    [Fact]
+    public void RttSample_ShouldMeasureMonotonicElapsedTimeAndRejectIncompleteOrReversedTimes() {
+        long startTime = Stopwatch.GetTimestamp();
+        RttSample completeSample = new(startTime, startTime + Stopwatch.Frequency / 10);
+
+        Assert.InRange(completeSample.GetElapsedMilliseconds()!.Value, 99.9, 100.1);
+        Assert.Null(new RttSample(startTime).GetElapsedMilliseconds());
+        Assert.Null(new RttSample(startTime, startTime - 1).GetElapsedMilliseconds());
+    }
+}

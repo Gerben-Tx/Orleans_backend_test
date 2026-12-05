@@ -44,6 +44,11 @@ public interface IRealtimeUpdatesHub {
         ulong id
     );
 
+    Task OnPong(
+        string playerName,
+        int sampleIndex
+    );
+
     Task<PlayerPositionMessage?> DebugGetPlayerPosition(
         string playerName
     );

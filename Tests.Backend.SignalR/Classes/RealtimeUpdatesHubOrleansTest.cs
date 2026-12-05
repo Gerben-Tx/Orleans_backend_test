@@ -137,4 +137,46 @@ public class RealtimeUpdatesHubOrleansTest {
         // Assert
         _realtimeUpdatesHubClientContextMock.Verify();
     }
+
+    [Fact]
+    public async Task SendPing_ShouldSendToGroup() {
+        // Arrange
+        string groupName = "Player group";
+        string playerId = "Player id";
+        int sampleIndex = 7;
+        _realtimeUpdatesHubClientContextMock.Setup(x => x.Clients.Group(groupName))
+            .Returns(_realtimeUpdatesClientMock.Object)
+            .Verifiable(Times.Once);
+        _realtimeUpdatesClientMock.Setup(x => x.Ping(playerId, sampleIndex))
+            .Returns(Task.CompletedTask)
+            .Verifiable(Times.Once);
+
+        // Act
+        await _hub.SendPing(groupName, playerId, sampleIndex);
+
+        // Assert
+        _realtimeUpdatesClientMock.Verify();
+        _realtimeUpdatesHubClientContextMock.Verify();
+    }
+
+    [Fact]
+    public async Task SendTickOffset_ShouldSendToGroup() {
+        // Arrange
+        string groupName = "Player group";
+        string playerId = "Player id";
+        int tickOffset = 4;
+        _realtimeUpdatesHubClientContextMock.Setup(x => x.Clients.Group(groupName))
+            .Returns(_realtimeUpdatesClientMock.Object)
+            .Verifiable(Times.Once);
+        _realtimeUpdatesClientMock.Setup(x => x.TickOffsetChanged(playerId, tickOffset))
+            .Returns(Task.CompletedTask)
+            .Verifiable(Times.Once);
+
+        // Act
+        await _hub.SendTickOffset(groupName, playerId, tickOffset);
+
+        // Assert
+        _realtimeUpdatesClientMock.Verify();
+        _realtimeUpdatesHubClientContextMock.Verify();
+    }
 }

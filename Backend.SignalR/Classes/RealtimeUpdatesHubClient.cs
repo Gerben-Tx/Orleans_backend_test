@@ -195,6 +195,18 @@ public class RealtimeUpdatesHubClient : RealtimeUpdatesHub<IRealtimeUpdatesClien
         await playerGrain.ReceiveMovementIntent(destinationX, destinationY, tick, id);
     }
 
+    public async Task OnPong(
+        string playerName,
+        int sampleIndex
+    ) {
+        IPlayerGrain? playerGrain = await FindPlayerInRegistry(playerName);
+        if (playerGrain == null) {
+            return;
+        }
+
+        await playerGrain.OnPong(sampleIndex);
+    }
+
     [ExcludeFromCodeCoverage(Justification = "Only used for debugging")]
     public async Task<PlayerPositionMessage?> DebugGetPlayerPosition(
         string playerName

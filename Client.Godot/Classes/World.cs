@@ -23,6 +23,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private bool _initialized;
     private WorldChunkList _loadedChunks = [];
     private PathfindingService _pathfindingService;
+    private int? _pendingTickOffset;
 
     private RandomNumberGenerator _randomNumberGenerator = new();
     private PackedScene _tileScene = GD.Load<PackedScene>("res://ground.tscn");
@@ -85,6 +86,29 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         return Task.CompletedTask;
     }
 
+    public Task Ping(
+        string playerId,
+        int sampleIndex
+    ) {
+        if (playerId != ServerCommunicator.Instance.PlayerId) {
+            return Task.CompletedTask;
+        }
+
+        return ServerCommunicator.Instance.HubProxy.OnPong(ServerCommunicator.Instance.PlayerName, sampleIndex);
+    }
+
+    public Task TickOffsetChanged(
+        string playerId,
+        int tickOffset
+    ) {
+        if (playerId != ServerCommunicator.Instance.PlayerId) {
+            return Task.CompletedTask;
+        }
+
+        CallDeferred(nameof(HandleTickOffsetChanged), tickOffset);
+        return Task.CompletedTask;
+    }
+
     public async override void _Ready() {
         base._Ready();
 
@@ -112,6 +136,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         GD.Print("Requesting world info...");
         _worldInfo = await ServerCommunicator.Instance.HubProxy.GetWorldInfo();
         _clientSimulation = new ClientSimulation(_worldInfo.CurrentTick, _worldInfo.TicksPerSecond, HandleTick);
+        // if (_pendingTickOffset.HasValue) {
+        //     _clientSimulation.UpdateTickOffset(_pendingTickOffset.Value);
+        //     _pendingTickOffset = null;
+        // }
+
         _pathfindingService = new PathfindingService(
             columns: _worldInfo.WorldSizeX * _worldInfo.ChunkSizeX,
             rows: _worldInfo.WorldSizeY * _worldInfo.ChunkSizeX,
@@ -513,6 +542,17 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         long chunkId
     ) {
         DeletePlayer(playerId);
+    }
+
+    private void HandleTickOffsetChanged(
+        int tickOffset
+    ) {
+        if (_clientSimulation == null) {
+            _pendingTickOffset = tickOffset;
+            return;
+        }
+
+        _clientSimulation.UpdateTickOffset(tickOffset);
     }
 
     private void HandleTick() {
