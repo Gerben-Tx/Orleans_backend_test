@@ -15,4 +15,9 @@ public interface IMetrics {
         double value,
         string playerId
     );
+
+    public void IncrementRttSampleDuration(
+        double getElapsedMilliseconds,
+        string playerId
+    );
 }

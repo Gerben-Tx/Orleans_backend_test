@@ -271,6 +271,8 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
 
         _rttSamples.Add(rttSample);
 
+        _metrics.IncrementRttSampleDuration(elapsedMilliseconds, await GetKey());
+
         if (_rttSamples.Count < RttSampleWindowSize) {
             return;
         }

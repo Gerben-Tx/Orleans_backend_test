@@ -4,6 +4,9 @@ using Backend.Orleans.GrainClasses;
 namespace Tests.Backend.Orleans.GrainClasses;
 
 public class PlayerGrainRttTests {
+    private double _jitterRef;
+    private double _requiredLeadMillisecondsRef;
+
     [Theory]
     [InlineData(5, 2)]
     [InlineData(10, 2)]
@@ -14,7 +17,11 @@ public class PlayerGrainRttTests {
     ) {
         double[] rttSamples = [150, 150, 150, 150, 150, 150, 150, 150, 150, 150];
 
-        int tickOffset = PlayerGrain.CalculateTickOffset(rttSamples, ticksPerSecond);
+        int tickOffset = PlayerGrain.CalculateTickOffset(
+            rttSamples,
+            ticksPerSecond,
+            ref _jitterRef,
+            ref _requiredLeadMillisecondsRef);
 
         Assert.Equal(expectedOffset, tickOffset);
     }
@@ -23,15 +30,21 @@ public class PlayerGrainRttTests {
     public void CalculateTickOffset_ShouldIgnoreInvalidSamplesAndZeroTickRate() {
         double[] invalidSamples = [double.NaN, double.PositiveInfinity, -1];
 
-        Assert.Equal(0, PlayerGrain.CalculateTickOffset(invalidSamples, 5));
-        Assert.Equal(0, PlayerGrain.CalculateTickOffset([100], 0));
+        Assert.Equal(
+            0,
+            PlayerGrain.CalculateTickOffset(invalidSamples, 5, ref _jitterRef, ref _requiredLeadMillisecondsRef));
+        Assert.Equal(0, PlayerGrain.CalculateTickOffset([100], 0, ref _jitterRef, ref _requiredLeadMillisecondsRef));
     }
 
     [Fact]
     public void CalculateTickOffset_ShouldIncludeAverageDeviationAsJitter() {
         double[] rttSamples = [100, 100, 100, 100, 100, 100, 100, 100, 100, 300];
 
-        int tickOffset = PlayerGrain.CalculateTickOffset(rttSamples, 20);
+        int tickOffset = PlayerGrain.CalculateTickOffset(
+            rttSamples,
+            20,
+            ref _jitterRef,
+            ref _requiredLeadMillisecondsRef);
 
         Assert.Equal(4, tickOffset);
     }
@@ -40,7 +53,11 @@ public class PlayerGrainRttTests {
     public void CalculateTickOffset_ShouldUseSmoothedRttAndSafetyMargin() {
         double[] rttSamples = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
 
-        int tickOffset = PlayerGrain.CalculateTickOffset(rttSamples, 5);
+        int tickOffset = PlayerGrain.CalculateTickOffset(
+            rttSamples,
+            5,
+            ref _jitterRef,
+            ref _requiredLeadMillisecondsRef);
 
         Assert.Equal(2, tickOffset);
     }

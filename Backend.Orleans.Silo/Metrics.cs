@@ -7,6 +7,7 @@ public class Metrics : IMetrics {
     public const string MeterName = "Backend.Orleans.Silo";
     private readonly Counter<double> _jitterCounter;
     private readonly Counter<double> _requiredLeadMillisecondsCounter;
+    private readonly Counter<double> _rttSampleDurationCounter;
     private readonly Counter<int> _tickOffsetCounter;
 
     public Metrics(
@@ -16,6 +17,7 @@ public class Metrics : IMetrics {
         _tickOffsetCounter = meter.CreateCounter<int>($"{MeterName}.tick_offset");
         _jitterCounter = meter.CreateCounter<double>($"{MeterName}.jitter");
         _requiredLeadMillisecondsCounter = meter.CreateCounter<double>($"{MeterName}.required_lead_milliseconds");
+        _rttSampleDurationCounter = meter.CreateCounter<double>($"{MeterName}.rtt_sample_duration");
     }
 
     public void IncrementTickOffsetCounter(
@@ -37,5 +39,12 @@ public class Metrics : IMetrics {
         string playerId
     ) {
         _requiredLeadMillisecondsCounter.Add(value, new KeyValuePair<string, object?>("player.id", playerId));
+    }
+
+    public void IncrementRttSampleDuration(
+        double getElapsedMilliseconds,
+        string playerId
+    ) {
+        _rttSampleDurationCounter.Add(getElapsedMilliseconds, new KeyValuePair<string, object?>("player.id", playerId));
     }
 }
