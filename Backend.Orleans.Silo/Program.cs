@@ -20,7 +20,7 @@ using IHost host = new HostBuilder()
     .UseOrleans(silo => {
         silo
             .UseLocalhostClustering(
-                gatewayPort: 30010
+                gatewayPort: 3110
             )
             .AddAzureTableGrainStorage(
                 name: "tableStore",
