@@ -3,8 +3,8 @@
     <toRun name="Player (john)" type="RunExe" />
     <toRun name="OrleansTest.SignalR: https" type="LaunchSettings" />
     <toRun name="OrleansTest.Silo" type="DotNetProject" />
-    <toRun name="Run Grafana" type="docker-deploy" />
-    <toRun name="Run Prometheus" type="docker-deploy" />
+    <toRun name="Start Grafana (docker)" type="docker-deploy" />
+    <toRun name="Start Prometheus (docker)" type="docker-deploy" />
     <method v="2" />
   </configuration>
 </component>
