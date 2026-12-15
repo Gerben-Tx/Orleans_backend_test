@@ -11,17 +11,17 @@ using Path = Roy_T.AStar.Paths.Path;
 namespace Backend.Orleans.GrainClasses;
 
 public class PlayerGrain : BaseGrain, IPlayerGrain {
-    private const int RttSampleWindowSize = 10; // TODO: Determine the right value
-    private const int MaxPendingRttSamples = 10; // TODO: Determine the right value
     private static readonly TimeSpan RTT_SAMPLE_TIMEOUT = TimeSpan.FromSeconds(10); // TODO: Determine the right value
     private readonly List<PlayerInput> _inputs = new();
     private readonly ILogger<PlayerGrain> _logger;
+    private readonly int _maxPendingRttSamples;
     private readonly IMetrics _metrics;
     private readonly IPathfindingService _pathFindingService;
     private readonly Dictionary<int, RttSample> _pendingRttSamples = new();
     private readonly IPersistentState<PlayerState> _playerState;
     private readonly IRealtimeUpdatesOrleans _realtimeUpdates;
-    private readonly List<RttSample> _rttSamples = new(RttSampleWindowSize);
+    private readonly int _rttSampleWindowSize;
+    private readonly List<RttSample> _rttSamples;
     private readonly ITickManager _tickManager;
     private int _chunkVisibileRadius = 1;
     private int _nextRttSampleIndex;
@@ -43,6 +43,9 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         _pathFindingService = pathfindingService;
         _tickManager = tickManager;
         _metrics = metrics;
+        _maxPendingRttSamples = 10 * (int)_tickManager.GetTicksPerSecond() / 5;
+        _rttSampleWindowSize = 10 * (int)_tickManager.GetTicksPerSecond() / 5;
+        _rttSamples = new(_rttSampleWindowSize);
     }
 
     public async Task EnterChunk(
@@ -265,15 +268,23 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             return;
         }
 
-        if (_rttSamples.Count == RttSampleWindowSize) {
+        await AddRttSample(rttSample, elapsedMilliseconds);
+    }
+
+    private async Task AddRttSample(
+        RttSample rttSample,
+        double elapsedMilliseconds
+    ) {
+        if (_rttSamples.Count == _rttSampleWindowSize) {
             _rttSamples.RemoveAt(0);
         }
 
+        _logger.LogDebug("Adding RTT sample elapsed: {ElapsedMilliseconds} ms", elapsedMilliseconds);
         _rttSamples.Add(rttSample);
 
         _metrics.IncrementRttSampleDuration(elapsedMilliseconds, await GetKey());
 
-        if (_rttSamples.Count < RttSampleWindowSize) {
+        if (_rttSamples.Count < _rttSampleWindowSize) {
             return;
         }
 
@@ -288,24 +299,38 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         }
 
         long startTime = Stopwatch.GetTimestamp();
+
+        // Remove timed out samples
+        // and calculate them as being timed-out
         foreach (KeyValuePair<int, RttSample> pendingSample in _pendingRttSamples.ToArray()) {
             if (Stopwatch.GetElapsedTime(pendingSample.Value.StartTime, startTime) > RTT_SAMPLE_TIMEOUT) {
+                _logger.LogWarning("RTT sample timed out: {SampleIndex}", pendingSample.Key);
+
                 _pendingRttSamples.Remove(pendingSample.Key);
+                pendingSample.Value.EndTime = pendingSample.Value.StartTime +
+                                              (long)(Stopwatch.Frequency * RTT_SAMPLE_TIMEOUT.TotalSeconds);
+                await AddRttSample(pendingSample.Value, RTT_SAMPLE_TIMEOUT.TotalMilliseconds);
             }
         }
 
-        if (_pendingRttSamples.Count >= MaxPendingRttSamples) {
+        // Remove oldest sample if we have too many pending samples
+        if (_pendingRttSamples.Count >= _maxPendingRttSamples) {
+            _logger.LogWarning("Max pending RTT samples reached, removing oldest sample");
+
             KeyValuePair<int, RttSample> oldestSample = _pendingRttSamples.MinBy(sample => sample.Value.StartTime);
             _pendingRttSamples.Remove(oldestSample.Key);
         }
 
+        // Calculate the next sample index, skipping any that are already in use
         int sampleIndex = _nextRttSampleIndex++;
         while (_pendingRttSamples.ContainsKey(sampleIndex)) {
             sampleIndex = _nextRttSampleIndex++;
         }
 
+        // Create the new sample
         _pendingRttSamples.Add(sampleIndex, new RttSample(startTime));
 
+        // Ping client
         await _realtimeUpdates.SendPing(
             await GetKey(),
             this.GetPrimaryKeyString(),
