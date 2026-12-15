@@ -14,10 +14,20 @@ public class Metrics : IMetrics {
         IMeterFactory meterFactory
     ) {
         Meter meter = meterFactory.Create(MeterName);
-        _tickOffsetCounter = meter.CreateCounter<int>($"{MeterName}.tick_offset");
-        _jitterCounter = meter.CreateCounter<double>($"{MeterName}.jitter");
-        _requiredLeadMillisecondsCounter = meter.CreateCounter<double>($"{MeterName}.required_lead_milliseconds");
-        _rttSampleDurationCounter = meter.CreateCounter<double>($"{MeterName}.rtt_sample_duration");
+        _tickOffsetCounter = meter.CreateCounter<int>(
+            $"{MeterName}.tick_offset",
+            description: "Cumulative sum of calculated client tick offsets");
+        _jitterCounter = meter.CreateCounter<double>(
+            $"{MeterName}.jitter",
+            description: "Cumulative sum of measured RTT variation used when calculating client tick synchronization");
+        _requiredLeadMillisecondsCounter = meter.CreateCounter<double>(
+            $"{MeterName}.required_lead_milliseconds",
+            description:
+            "Cumulative sum of the safety lead time, in milliseconds, calculated for client tick synchronization");
+        _rttSampleDurationCounter = meter.CreateCounter<double>(
+            $"{MeterName}.rtt_sample_duration",
+            description:
+            "Cumulative sum of the RTT sample duration, in milliseconds. Each sample represents one ping round trip, including synthetic `10,000 ms` samples for timed-out pings");
     }
 
     public void IncrementTickOffsetCounter(
