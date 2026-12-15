@@ -10,10 +10,12 @@ using Shared.Pathfinding;
 namespace Client.Godot.Classes;
 
 public class ClientPlayer : Player {
+    private const int MovementIntentTickDelay = 1; // Delay in ticks before sending the movement intent
     private readonly ClientSimulation _clientSimulation;
     private readonly PathfindingService _pathfindingService;
     private readonly RandomNumberGenerator _randomNumberGenerator = new();
     private ulong _lastSendMovementIntentId = 0;
+    private System.Collections.Generic.Dictionary<ulong, MovementIntent> _movementIntents = new();
     /// <summary>
     /// Contains the whole path we generated ourselves. This includes vectors we may have already visited.
     /// Used to compare against the path we get from the server to see if we need to update our path or not.
@@ -44,14 +46,14 @@ public class ClientPlayer : Player {
     public void MoveTo(
         Vector2I newPosition
     ) {
-        GD.Print($"Sending movement intent ({newPosition.X},{newPosition.Y},{_clientSimulation.Ticks})");
-        ServerCommunicator.Instance.HubProxy.SendMovementIntent(
+        MovementIntent intent = new MovementIntent(
             Name,
             newPosition.X,
             newPosition.Y,
-            _clientSimulation.Ticks,
+            _clientSimulation.Ticks + MovementIntentTickDelay,
             ++_lastSendMovementIntentId
         );
+        _movementIntents[_clientSimulation.Ticks] = intent;
 
         ApplyClientSidePrediction(newPosition);
     }
@@ -84,6 +86,20 @@ public class ClientPlayer : Player {
     public void HandleTick(
         WorldInfoMessage worldInfo
     ) {
+        // Send movement intent to server (if we have one for this tick)
+        _movementIntents.Remove(_clientSimulation.Ticks, out MovementIntent? movementIntent);
+        if (movementIntent != null) {
+            GD.Print(
+                $"Sending movement intent ({movementIntent.DestinationX},{movementIntent.DestinationY},{_clientSimulation.Ticks})");
+            ServerCommunicator.Instance.HubProxy.SendMovementIntent(
+                movementIntent.PlayerName,
+                movementIntent.DestinationX,
+                movementIntent.DestinationY,
+                movementIntent.Tick,
+                movementIntent.Id
+            );
+        }
+
 #if DEBUG
         PlayerPositionMessage? debugPlayerPositionMessage = Task.Run(() =>
             ServerCommunicator.Instance.HubProxy.DebugGetPlayerPosition(Name)).GetAwaiter().GetResult();
