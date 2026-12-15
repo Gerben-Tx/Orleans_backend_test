@@ -290,3 +290,6 @@ __pycache__/
 
 # ReportGenerator report
 coveragereport/
+
+prometheus/data
+grafana/data

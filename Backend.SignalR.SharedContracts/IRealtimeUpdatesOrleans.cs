@@ -36,4 +36,16 @@ public interface IRealtimeUpdatesOrleans {
         string groupName,
         string connectionId
     );
+
+    Task SendPing(
+        string groupName,
+        string playerId,
+        int sampleIndex
+    );
+
+    Task SendTickOffset(
+        string groupName,
+        string playerId,
+        int tickOffset
+    );
 }

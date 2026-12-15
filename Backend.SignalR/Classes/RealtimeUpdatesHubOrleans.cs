@@ -69,4 +69,24 @@ public class RealtimeUpdatesHubOrleans : RealtimeUpdatesHub<IRealtimeUpdatesClie
 
         await _realtimeUpdatesHubClientContext.Groups.RemoveFromGroupAsync(connectionId, groupName);
     }
+
+    public async Task SendPing(
+        string groupName,
+        string playerId,
+        int sampleIndex
+    ) {
+        Logger.LogDebug($"SendPing received: {groupName}, {playerId}, {sampleIndex}");
+
+        await _realtimeUpdatesHubClientContext.Clients.Group(groupName).Ping(playerId, sampleIndex);
+    }
+
+    public async Task SendTickOffset(
+        string groupName,
+        string playerId,
+        int tickOffset
+    ) {
+        Logger.LogDebug($"SendTickOffset received: {groupName}, {playerId}, {tickOffset}");
+
+        await _realtimeUpdatesHubClientContext.Clients.Group(groupName).TickOffsetChanged(playerId, tickOffset);
+    }
 }

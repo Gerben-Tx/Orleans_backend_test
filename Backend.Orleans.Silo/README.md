@@ -91,9 +91,12 @@ The project is configured in `Program.cs` and currently uses local development s
 1. Ensure the **Azurite** emulator (or a real Azure Storage account) is running to provide Table, Blob, and Queue
    services.
     1. For Azurite emulator, in Rider go to `Tools -> Services -> Azurite Emulator -> Click start button`
-2. Ensure the `Backend.SignalR` project is running if real-time updates are needed.
-3. Start the `Backend.Orleans.Silo` project from your IDE or via command line:
+2. If not running as root, ensure the prometheus exporter url is reserved
+    1. on windows: `netsh http add urlacl url=http://+:9184/metrics/ user=DOMAIN\NAME listen=yes` (you can use `whoami`
+       to get the current user)
+3. Ensure the `Backend.SignalR` project is running if real-time updates are needed.
+4. Start the `Backend.Orleans.Silo` project from your IDE or via command line:
    ```bash
    dotnet run --project Backend.Orleans.Silo
    ```
-4. Access the Orleans Dashboard at `http://localhost:8080` (default port).
+5. Access the Orleans Dashboard at `http://localhost:8080` (default port).

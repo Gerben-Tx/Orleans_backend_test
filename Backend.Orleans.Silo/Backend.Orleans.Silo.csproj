@@ -20,6 +20,10 @@
         <PackageReference Include="Microsoft.Orleans.Persistence.AzureStorage" Version="9.2.1"/>
         <PackageReference Include="Microsoft.Orleans.Server" Version="9.2.1"/>
         <PackageReference Include="Microsoft.Orleans.Streaming.AzureStorage" Version="9.2.1"/>
+        <PackageReference Include="OpenTelemetry.Exporter.Console" Version="1.22.0-rc.1"/>
+        <PackageReference Include="OpenTelemetry.Exporter.Prometheus.HttpListener" Version="1.21.0-beta.1"/>
+        <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0"/>
+        <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0"/>
         <PackageReference Include="OrleansDashboard" Version="8.2.0"/>
         <PackageReference Include="RoyT.AStar" Version="3.0.2"/>
     </ItemGroup>

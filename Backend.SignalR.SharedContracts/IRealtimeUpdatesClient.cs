@@ -23,4 +23,14 @@ public interface IRealtimeUpdatesClient {
         string playerId,
         long chunkId
     );
+
+    Task Ping(
+        string playerId,
+        int sampleIndex
+    );
+
+    Task TickOffsetChanged(
+        string playerId,
+        int tickOffset
+    );
 }

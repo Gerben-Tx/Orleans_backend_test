@@ -5,7 +5,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddOrleansClient(clientBuilder => {
         clientBuilder.UseLocalhostClustering(
-            gatewayPort: 30010
+            gatewayPort: 3110
         );
         // clientBuilder.UseSignalR(configure: null);
         clientBuilder.AddAzureQueueStreams(

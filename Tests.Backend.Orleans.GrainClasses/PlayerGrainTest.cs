@@ -632,6 +632,76 @@ public class PlayerGrainTest : TestKitBase {
     }
 
     [Fact]
+    public async Task OnPong_ShouldIgnorePingEvictedFromBoundedPendingWindow() {
+        // Arrange
+        ulong currentTick = 0;
+        Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
+        tickManagerMock.Setup(x => x.GetTicks()).Returns(() => currentTick);
+        tickManagerMock.Setup(x => x.GetTicksPerSecond()).Returns(5);
+        Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
+        realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(Task.CompletedTask);
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(Task.CompletedTask);
+        PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
+        string playerId = grain.GetPrimaryKeyString();
+
+        for (currentTick = 0; currentTick <= 50; currentTick++) {
+            await grain.OnTickAsync();
+        }
+
+        // Act
+        await grain.OnPong(0);
+        for (int sampleIndex = 1; sampleIndex <= 10; sampleIndex++) {
+            await grain.OnPong(sampleIndex);
+        }
+
+        // Assert
+        realtimeUpdatesMock.Verify(x => x.SendTickOffset(playerId, playerId, It.IsAny<int>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task OnPong_ShouldIgnoreUnknownAndDuplicateSamplesAndRecalculateOnRollingWindow() {
+        // Arrange
+        ulong currentTick = 0;
+        Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
+        tickManagerMock.Setup(x => x.GetTicks()).Returns(() => currentTick);
+        tickManagerMock.Setup(x => x.GetTicksPerSecond()).Returns(5);
+        Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
+        realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(Task.CompletedTask);
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(Task.CompletedTask);
+        PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
+        string playerId = grain.GetPrimaryKeyString();
+
+        for (currentTick = 0; currentTick <= 45; currentTick++) {
+            await grain.OnTickAsync();
+        }
+
+        // Act
+        await grain.OnPong(999);
+        await grain.OnPong(0);
+        await grain.OnPong(0);
+        for (int sampleIndex = 9; sampleIndex >= 1; sampleIndex--) {
+            await grain.OnPong(sampleIndex);
+        }
+
+        // Assert
+        realtimeUpdatesMock.Verify(
+            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
+            Times.Once);
+
+        // The latest ten completed samples are retained and each subsequent pong refreshes the estimate.
+        currentTick = 50;
+        await grain.OnTickAsync();
+        await grain.OnPong(10);
+        realtimeUpdatesMock.Verify(
+            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
+            Times.Exactly(2));
+    }
+
+    [Fact]
     public async Task OnTickAsync_ShouldProcessInputsForCurrentTickAndUpdateMovement() {
         // Arrange
         ulong currentTick = 1234567890;
@@ -702,6 +772,32 @@ public class PlayerGrainTest : TestKitBase {
         await grain.OnTickAsync();
 
         // Assert
+    }
+
+    [Fact]
+    public async Task OnTickAsync_ShouldSendPingsEveryFiveTicksToPlayerGroup() {
+        // Arrange
+        ulong currentTick = 0;
+        Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
+        tickManagerMock.Setup(x => x.GetTicks()).Returns(() => currentTick);
+        Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
+        realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(Task.CompletedTask);
+        PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
+        string playerId = grain.GetPrimaryKeyString();
+
+        // Act
+        for (currentTick = 0; currentTick <= 10; currentTick++) {
+            await grain.OnTickAsync();
+        }
+
+        // Assert
+        realtimeUpdatesMock.Verify(x => x.SendPing(playerId, playerId, 0), Times.Once);
+        realtimeUpdatesMock.Verify(x => x.SendPing(playerId, playerId, 1), Times.Once);
+        realtimeUpdatesMock.Verify(x => x.SendPing(playerId, playerId, 2), Times.Once);
+        realtimeUpdatesMock.Verify(
+            x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()),
+            Times.Exactly(3));
     }
 
     [Fact]

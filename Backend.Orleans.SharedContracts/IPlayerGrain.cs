@@ -30,6 +30,10 @@ public interface IPlayerGrain : IGrainWithGuidKey {
 
     public Task OnTickAsync();
 
+    public Task OnPong(
+        int sampleIndex
+    );
+
     public Task ReceiveMovementIntent(
         int destinationX,
         int destinationY,
