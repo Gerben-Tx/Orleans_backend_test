@@ -43,8 +43,8 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         _pathFindingService = pathfindingService;
         _tickManager = tickManager;
         _metrics = metrics;
-        _maxPendingRttSamples = 10 * (int)_tickManager.GetTicksPerSecond() / 5;
-        _rttSampleWindowSize = 10 * (int)_tickManager.GetTicksPerSecond() / 5;
+        _maxPendingRttSamples = Math.Max(10, 10 * (int)_tickManager.GetTicksPerSecond() / 5);
+        _rttSampleWindowSize = Math.Max(10, 10 * (int)_tickManager.GetTicksPerSecond() / 5);
         _rttSamples = new(_rttSampleWindowSize);
     }
 
