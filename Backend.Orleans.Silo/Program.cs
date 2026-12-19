@@ -49,10 +49,17 @@ using IHost host = new HostBuilder()
                 }
             )
             .ConfigureLogging(logging => {
+#if DEBUG
                 logging
                     .AddFilter("Backend.Orleans", LogLevel.Debug) // Enable debug logging only for our loggers
                     .AddFilter("Microsoft.AspNetCore.SignalR", LogLevel.Debug)
                     .AddFilter("Microsoft.AspNetCore.Http.Connections", LogLevel.Debug);
+#else
+                logging
+                    .AddFilter("Backend.Orleans", LogLevel.Error)
+                    .AddFilter("Microsoft.AspNetCore.SignalR", LogLevel.Error)
+                    .AddFilter("Microsoft.AspNetCore.Http.Connections", LogLevel.Error);
+#endif
                 logging.AddSimpleConsole(options => {
                     options.IncludeScopes = true;
                     options.TimestampFormat = "[HH:mm:ss.fff zzz] ";
@@ -86,7 +93,7 @@ using IHost host = new HostBuilder()
             .ConfigureResource(resource => resource.AddService("Backend.Orleans"))
             .WithMetrics(metrics => metrics
                 .AddMeter(Metrics.MeterName)
-                .AddConsoleExporter()
+                // .AddConsoleExporter()
                 .AddPrometheusHttpListener(options => {
                     options.Port = 9184;
                     options.ConfigureHttpListener = (_, listener) => {

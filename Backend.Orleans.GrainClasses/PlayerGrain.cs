@@ -125,6 +125,9 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
 
         ulong currentTick = _tickManager.GetTicks();
 
+        // _logger.LogDebug(
+        //     $"[{currentTick}] Player position: ({_playerState.State.Position.X},{_playerState.State.Position.Y})");
+
         // Dequeue inputs and apply them
         _inputs.RemoveAll(input => input.Tick < currentTick); // Remove old inputs
         List<PlayerInput> inputsForThisTick = _inputs.Where(input => input.Tick == currentTick).ToList();
@@ -221,6 +224,14 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             newQueue.Enqueue(new SerializableVector2((int)edge.End.Position.X, (int)edge.End.Position.Y));
         }
 
+        // Clone the queue to the _path
+        // this is necessary because when we modify the queue, before sending it to the client,
+        // the original queue is modified as well and the client receives only part of the path
+        //
+        // We have to set the _path before sending it to the client
+        // so we don't lag behind. Otherwise, we would need to wait for the client's response.
+        _path = new Queue<SerializableVector2>(newQueue);
+
         _logger.LogDebug(
             "New path created: {Path}",
             string.Join(" | ", newQueue.ToList().ConvertAll<string>(x => $"{x.X},{x.Y}").ToArray()));
@@ -231,11 +242,6 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             newQueue.ToList().ConvertAll<int[]>(x => x.ToArray()).ToArray(),
             id
         );
-
-        // Only update the whole path after sending it back to the client
-        // this solves an issue where the path is dequeued a couple of times
-        // before the new path reaches the client.
-        _path = newQueue;
     }
 
     public Task ReceiveMovementIntent(
@@ -244,6 +250,7 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         ulong tick,
         ulong id
     ) {
+        _logger.LogDebug($"Received movement intent: {destinationX},{destinationY} for tick {tick} with id {id}");
         _inputs.Add(new MovementInput(destinationX, destinationY, tick, id));
 
         return Task.CompletedTask;

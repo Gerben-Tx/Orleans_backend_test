@@ -331,6 +331,10 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private void GroundTileOnOnTileClicked(
         Vector2I position
     ) {
+        if (_clientPlayer.Position == position) {
+            return; // No point in moving to your own position
+        }
+
         _clientPlayer.MoveTo(position);
     }
 
@@ -568,9 +572,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         _clientPlayer?.HandleTick(_worldInfo);
 
         foreach (Player player in _players) {
+            GD.Print($"Handling player {player.Name}");
+
             Vector2I? nextPathPoint = player.GetNextPathPoint();
             if (nextPathPoint == null) {
-                break;
+                continue;
             }
 
             UpdatePlayer(player, nextPathPoint.Value.X, nextPathPoint.Value.Y);

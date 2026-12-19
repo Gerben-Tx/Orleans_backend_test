@@ -1,3 +1,6 @@
+using Godot;
+using Godot.Collections;
+
 namespace Client.Godot.Classes;
 
 public record MovementIntent {
@@ -6,6 +9,8 @@ public record MovementIntent {
     public int DestinationY { get; }
     public ulong Tick { get; }
     public ulong Id { get; }
+    public bool IsSentToServer { get; set; }
+    public Array<Vector2I> ClientPredictedPath { get; set; } = [];
 
     public MovementIntent(
         string playerName,
@@ -14,10 +19,15 @@ public record MovementIntent {
         ulong tick,
         ulong id
     ) {
-        this.PlayerName = playerName;
-        this.DestinationX = destinationX;
-        this.DestinationY = destinationY;
-        this.Tick = tick;
-        this.Id = id;
+        PlayerName = playerName;
+        DestinationX = destinationX;
+        DestinationY = destinationY;
+        Tick = tick;
+        Id = id;
+    }
+
+    public override string ToString() {
+        return
+            $"[[{DestinationX}, {DestinationY}], {Tick}, {Id}, {IsSentToServer}, {string.Join(",", ClientPredictedPath)}]";
     }
 }

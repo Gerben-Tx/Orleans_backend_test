@@ -21,7 +21,11 @@ builder.Services
     // .AddHostedService<OrleansStreamListenerService>()
     .AddSignalR();
 // .AddOrleans();
+#if DEBUG
 builder.Logging.AddFilter("Backend.SignalR", LogLevel.Debug);
+#else
+builder.Logging.AddFilter("Backend.SignalR", LogLevel.Error);
+#endif
 builder.Logging.AddSimpleConsole(options => {
     options.IncludeScopes = true;
     options.TimestampFormat = "[HH:mm:ss.fff zzz] ";

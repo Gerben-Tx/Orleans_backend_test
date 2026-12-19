@@ -1,3 +1,4 @@
+#if DEBUG
 using CommandLine;
 
 namespace Client.Godot.Classes.Debug;
@@ -16,3 +17,4 @@ public class DebugCommandLineOptions {
     [Option("chunk", Required = false, Default = null, HelpText = "Automatically joins the specified chunk")]
     public int? Chunk { get; set; }
 }
+#endif
