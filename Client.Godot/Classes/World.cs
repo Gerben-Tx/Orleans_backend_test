@@ -603,8 +603,6 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         _clientPlayer?.HandleTick(_worldInfo);
 
         foreach (Player player in _players) {
-            GD.Print($"Handling player {player.Name}");
-
             Vector2I? nextPathPoint = player.GetNextPathPoint();
             if (nextPathPoint == null) {
                 continue;
