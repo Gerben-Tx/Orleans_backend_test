@@ -47,8 +47,8 @@ for ($i = 1; $i -le $Count; $i++) {
     $processes += $process
 
     
-    Write-Host "Waiting for 10 seconds..."
-    Start-Sleep -Seconds 10
+    #Write-Host "Waiting for 10 seconds..."
+    #Start-Sleep -Seconds 10
 }
 
 Write-Host "Started $($processes.Count) clients."

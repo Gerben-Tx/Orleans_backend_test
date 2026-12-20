@@ -641,7 +641,11 @@ public class PlayerGrainTest : TestKitBase {
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);
-        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<ulong>()))
             .Returns(Task.CompletedTask);
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
@@ -657,7 +661,9 @@ public class PlayerGrainTest : TestKitBase {
         }
 
         // Assert
-        realtimeUpdatesMock.Verify(x => x.SendTickOffset(playerId, playerId, It.IsAny<int>()), Times.Once);
+        realtimeUpdatesMock.Verify(
+            x => x.SendTickOffset(playerId, playerId, It.IsAny<int>(), It.IsAny<ulong>()),
+            Times.Once);
     }
 
     [Fact]
@@ -670,7 +676,11 @@ public class PlayerGrainTest : TestKitBase {
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);
-        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<ulong>()))
             .Returns(Task.CompletedTask);
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
@@ -689,7 +699,7 @@ public class PlayerGrainTest : TestKitBase {
 
         // Assert
         realtimeUpdatesMock.Verify(
-            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
+            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1), currentTick),
             Times.Once);
 
         // The latest ten completed samples are retained and each subsequent pong refreshes the estimate.
@@ -697,7 +707,7 @@ public class PlayerGrainTest : TestKitBase {
         await grain.OnTickAsync();
         await grain.OnPong(10);
         realtimeUpdatesMock.Verify(
-            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
+            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1), currentTick),
             Times.Exactly(2));
     }
 

@@ -91,9 +91,36 @@ public class ClientPlayer : Player {
     }
 
     public void HandleTick(
-        WorldInfoMessage worldInfo
+        WorldChunkList worldChunkList
     ) {
         // GD.Print($"[{_clientSimulation.Ticks}] Player position: ({Position.X},{Position.Y})");
+        GD.Print(
+            $"[{_clientSimulation.Ticks}] {_movementIntents.Count} {(_movementIntents.Count > 0 ? _movementIntents.First().ToString() : "")}");
+
+#if DEBUG
+
+        #region Move debug clients into random positions in visible chunks (must be before sending intent to server)
+
+        if (DebugEnableHeadlessAutoMovement) {
+            ulong waitDelayInTicks = (ulong)_randomNumberGenerator.RandiRange(4, 40);
+            if (_movementIntents.Count == 0 &&
+                (Path == null || Path.Count == 0) &&
+                _clientSimulation.Ticks % waitDelayInTicks == 0
+               ) {
+                int randomChunkIndex = _randomNumberGenerator.RandiRange(0, worldChunkList.Count - 1);
+                if (worldChunkList[randomChunkIndex].Tiles.Count > 0) {
+                    int randomChunkTileIndex = _randomNumberGenerator.RandiRange(
+                        0,
+                        worldChunkList[randomChunkIndex].Tiles.Count - 1);
+
+                    MoveTo(worldChunkList[randomChunkIndex].Tiles[randomChunkTileIndex].ServerPosition);
+                }
+            }
+        }
+
+        #endregion
+
+#endif
 
         // Send movement intent to server (if we have one for this tick)
         _movementIntents.TryGetValue(_clientSimulation.Ticks, out MovementIntent? movementIntent);
@@ -156,22 +183,6 @@ public class ClientPlayer : Player {
         }
 
         DebugDraw2D.EndTextGroup();
-
-        #endregion
-
-        #region Move debug clients into random positions
-
-        if (DebugEnableHeadlessAutoMovement) {
-            if (Path?.Count > 0) {
-                return;
-            }
-
-            Vector2I randomPos = new(
-                _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeX * worldInfo.ChunkSizeX),
-                _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeY * worldInfo.ChunkSizeY)
-            );
-            MoveTo(randomPos);
-        }
 
         #endregion
 

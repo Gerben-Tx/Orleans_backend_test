@@ -104,13 +104,14 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
 
     public Task TickOffsetChanged(
         string playerId,
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     ) {
         if (playerId != ServerCommunicator.Instance.PlayerId) {
             return Task.CompletedTask;
         }
 
-        CallDeferred(nameof(HandleTickOffsetChanged), tickOffset);
+        CallDeferred(nameof(HandleTickOffsetChanged), tickOffset, serverTicks);
         return Task.CompletedTask;
     }
 
@@ -580,14 +581,15 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     }
 
     private void HandleTickOffsetChanged(
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     ) {
         if (_clientSimulation == null) {
             _pendingTickOffset = tickOffset;
             return;
         }
 
-        _clientSimulation.UpdateTickOffset(tickOffset);
+        _clientSimulation.UpdateTickOffset(tickOffset, serverTicks);
     }
 
     private void HandleTick() {
@@ -600,7 +602,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             _clientSimulation.SynchronizeTicks(worldInfoMessage.CurrentTick);
         }
 
-        _clientPlayer?.HandleTick(_worldInfo);
+        _clientPlayer?.HandleTick(_loadedChunks);
 
         foreach (Player player in _players) {
             Vector2I? nextPathPoint = player.GetNextPathPoint();
@@ -615,10 +617,16 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         // Show world info
         WorldInfoMessage debugWorldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
             .GetAwaiter().GetResult();
-        GetNode<Label>("%ServerTickLabel").Text = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
-        GetNode<Label>("%ClientTickLabel").Text = $"Client Tick: {_clientSimulation.Ticks}";
-        GetNode<Label>("%DifferenceTickLabel").Text =
-            $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
+        string serverTick = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
+        string clientTick = $"Client Tick: {_clientSimulation.Ticks}";
+        string tickDifference = $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
+        GetNode<Label>("%ServerTickLabel").Text = serverTick;
+        GetNode<Label>("%ClientTickLabel").Text = clientTick;
+        GetNode<Label>("%DifferenceTickLabel").Text = tickDifference;
+        GD.Print(serverTick);
+        GD.Print(clientTick);
+        GD.Print(tickDifference);
+
 #endif
     }
 

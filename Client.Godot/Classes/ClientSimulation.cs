@@ -1,4 +1,5 @@
 using System;
+using Godot;
 
 namespace Client.Godot.Classes;
 
@@ -72,21 +73,16 @@ public class ClientSimulation {
     public void SynchronizeTicks(
         ulong ticks
     ) {
+        GD.Print($"Synchronizing ticks: ticks:{ticks}, offset:{_tickOffset}, result:{ticks + (ulong)_tickOffset}");
+
         Ticks = ticks + (ulong)_tickOffset;
     }
 
     public void UpdateTickOffset(
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     ) {
-        ulong previousTickOffset = (ulong)_tickOffset;
-        _tickOffset = Math.Max(0, tickOffset);
-
-        if (Ticks >= previousTickOffset) {
-            Ticks -= previousTickOffset;
-        } else {
-            Ticks = 0;
-        }
-
-        Ticks += (ulong)_tickOffset;
+        _tickOffset = tickOffset;
+        SynchronizeTicks(serverTicks);
     }
 }

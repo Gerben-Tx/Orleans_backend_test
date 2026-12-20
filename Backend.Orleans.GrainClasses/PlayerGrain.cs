@@ -11,6 +11,8 @@ using Path = Roy_T.AStar.Paths.Path;
 namespace Backend.Orleans.GrainClasses;
 
 public class PlayerGrain : BaseGrain, IPlayerGrain {
+    private const double MinTickOffset = 2;
+    private const double MaxTickOffset = 10;
     private static readonly TimeSpan RTT_SAMPLE_TIMEOUT = TimeSpan.FromSeconds(10); // TODO: Determine the right value
     private readonly List<PlayerInput> _inputs = new();
     private readonly ILogger<PlayerGrain> _logger;
@@ -134,12 +136,14 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         foreach (PlayerInput playerInput in inputsForThisTick) {
             _inputs.Remove(playerInput);
             playerInput.Apply(this);
+
+            _logger.LogDebug("Applied input: {InputId}", playerInput.Id);
         }
 
         // Simulate movement
         await MovementUpdate();
 
-        // // Calculate tick offset
+        // Calculate tick offset
         await SendPing(currentTick);
     }
 
@@ -368,8 +372,8 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         await _realtimeUpdates.SendTickOffset(
             await GetKey(),
             this.GetPrimaryKeyString(),
-            tickOffset
-        );
+            tickOffset,
+            _tickManager.GetTicks());
     }
 
     internal static int CalculateTickOffset(
@@ -395,7 +399,10 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         double tickDurationMilliseconds = 1000.0 / ticksPerSecond;
         double safetyMarginMilliseconds = tickDurationMilliseconds;
         requiredLeadMilliseconds = (smoothedRtt / 2) + jitter + safetyMarginMilliseconds;
-        return (int)Math.Min(int.MaxValue, Math.Ceiling(requiredLeadMilliseconds / tickDurationMilliseconds));
+        return (int)Math.Clamp(
+            Math.Ceiling(requiredLeadMilliseconds / tickDurationMilliseconds),
+            MinTickOffset,
+            MaxTickOffset);
     }
 
     public override async Task OnActivateAsync(

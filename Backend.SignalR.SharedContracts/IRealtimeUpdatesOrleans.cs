@@ -46,6 +46,7 @@ public interface IRealtimeUpdatesOrleans {
     Task SendTickOffset(
         string groupName,
         string playerId,
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     );
 }
