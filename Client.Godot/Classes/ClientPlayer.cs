@@ -14,6 +14,11 @@ public class ClientPlayer : Player {
     private readonly PathfindingService _pathfindingService;
     private readonly RandomNumberGenerator _randomNumberGenerator = new();
     private System.Collections.Generic.Dictionary<ulong, MovementIntent> _movementIntents = new();
+
+#if DEBUG
+    public bool DebugEnableHeadlessAutoMovement { get; set; } = true;
+#endif
+
     /// <summary>
     /// Contains the whole path we generated ourselves. This includes vectors we may have already visited.
     /// Used to compare against the path we get from the server to see if we need to update our path or not.
@@ -156,21 +161,17 @@ public class ClientPlayer : Player {
 
         #region Move debug clients into random positions
 
-        if (DisplayServer.WindowCanDraw()) {
-            // Ignore real clients
-            // so we only move debug clients
-            return;
-        }
+        if (DebugEnableHeadlessAutoMovement) {
+            if (Path?.Count > 0) {
+                return;
+            }
 
-        if (Path?.Count > 0) {
-            return;
+            Vector2I randomPos = new(
+                _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeX * worldInfo.ChunkSizeX),
+                _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeY * worldInfo.ChunkSizeY)
+            );
+            MoveTo(randomPos);
         }
-
-        Vector2I randomPos = new(
-            _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeX * worldInfo.ChunkSizeX),
-            _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeY * worldInfo.ChunkSizeY)
-        );
-        MoveTo(randomPos);
 
         #endregion
 
@@ -219,7 +220,7 @@ public class ClientPlayer : Player {
             $"Current path:          {string.Join(" | ", Path.Select(row => $"[{string.Join(", ", row)}]"))}");
         GD.Print(
             $"Predicted path:        {string.Join(" | ", movementIntent.ClientPredictedPath.Select(row => $"[{string.Join(", ", row)}]"))}");
-         GD.Print(
+        GD.Print(
             $"Server path:           {string.Join(" | ", serverPath.Select(row => $"[{string.Join(", ", row)}]"))}");
 #endif
 

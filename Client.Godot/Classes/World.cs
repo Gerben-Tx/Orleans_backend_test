@@ -28,6 +28,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private RandomNumberGenerator _randomNumberGenerator = new();
     private PackedScene _tileScene = GD.Load<PackedScene>("res://ground.tscn");
     private WorldInfoMessage _worldInfo;
+#if DEBUG
+    public bool DebugEnableHeadlessAutoMovement { get; set; } = false;
+#endif
+
+    public bool IsInitialized => _initialized;
 
     public Task PlayerNewPathCreated(
         string playerId,
@@ -109,6 +114,20 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         return Task.CompletedTask;
     }
 
+#if DEBUG
+    public event Action<string, Vector2I>? PlayerPositionTargeted;
+#endif
+
+    public void MoveLocalPlayerTo(
+        Vector2I destination
+    ) {
+        if (!_initialized || _clientPlayer == null) {
+            throw new InvalidOperationException("The local player is not ready.");
+        }
+
+        _clientPlayer.MoveTo(destination);
+    }
+
     public async override void _Ready() {
         base._Ready();
 
@@ -120,6 +139,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
                     ServerCommunicator.Instance.HubProxy.DebugMoveToChunk(
                         ServerCommunicator.Instance.PlayerName,
                         (int)o.Chunk);
+                }
+
+                if (o.EnableHeadlessAutoMovement) {
+                    GD.Print($"Headless auto movement enabled");
+                    DebugEnableHeadlessAutoMovement = true;
                 }
             });
 #endif
@@ -422,6 +446,10 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             // Convert player to a client player
             _clientPlayer = new ClientPlayer(_clientSimulation, playerObj, _pathfindingService);
 
+#if DEBUG
+            _clientPlayer.DebugEnableHeadlessAutoMovement = DebugEnableHeadlessAutoMovement;
+#endif
+
             playerObj = _clientPlayer;
         }
 
@@ -478,8 +506,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         GD.Print(
             $"Updating player {player.Id} from ({player.Position.X},{player.Position.Y}) to ({posX},{posY})...");
 
-        // player.Position = new Vector2I(posX, posY);
         player.UpdatePosition(new Vector2I(posX, posY));
+
+#if DEBUG
+        PlayerPositionTargeted?.Invoke(player.Id, new Vector2I(posX, posY));
+#endif
     }
 
     /// <summary>
