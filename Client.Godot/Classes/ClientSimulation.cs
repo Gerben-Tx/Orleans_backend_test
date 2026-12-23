@@ -1,4 +1,6 @@
 using System;
+using System.Threading.Tasks;
+using Backend.SignalR.SharedContracts;
 using Godot;
 
 namespace Client.Godot.Classes;
@@ -33,15 +35,19 @@ public class ClientSimulation {
         uint serverTicksPerSecond,
         Action tickHandler
     ) {
-        SynchronizeTicks(ticks);
         _tickHandler = tickHandler; // TODO: Not sure how to design this yet, for now it is just 1 handler
         _tickDurationSeconds = 1.0 / serverTicksPerSecond;
+        Ticks = ticks + (ulong)_tickOffset;
+
+        // SynchronizeTicks(ticks);
     }
 
     public void _Process(
         double delta
     ) {
-        if (_tickDurationSeconds <= 0) {
+        double tickDurationSeconds = _tickDurationSeconds;
+
+        if (tickDurationSeconds <= 0) {
             return;
         }
 
@@ -55,27 +61,56 @@ public class ClientSimulation {
         // If everything is running perfectly, the steps should be 1
         // (meaning we have accumulated only 1 tick)
         int steps = 0;
-        while (_accumulator >= _tickDurationSeconds && steps < MaxSimulationStepsPerFrame) {
+        while (_accumulator >= tickDurationSeconds && steps < MaxSimulationStepsPerFrame) {
             // Subtract one tick from the accumulator
-            _accumulator -= _tickDurationSeconds;
+            _accumulator -= tickDurationSeconds;
 
             // Handle the tick
-            _tickHandler();
+            HandleTick();
 
             // Increment counters
-            Ticks++;
             steps++;
 
             // GD.Print($"Tick: {Ticks}, Step: {steps}");
         }
     }
 
-    public void SynchronizeTicks(
+    private void HandleTick(
+        bool blockSynchronize = false
+    ) {
+        _tickHandler();
+        Ticks++;
+
+        // Synchronize the client tick with the server tick periodically.
+        // This prevents the client from being out of sync with the server
+        // and never catching up.
+        // Do this every 20 seconds
+        // if (_clientSimulation.Ticks % 100 == 0) {
+        if (!blockSynchronize && Ticks % (20 / _tickDurationSeconds) == 0) {
+            WorldInfoMessage worldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
+                .GetAwaiter().GetResult();
+            SynchronizeTicks(worldInfoMessage.CurrentTick);
+        }
+    }
+
+    private void SynchronizeTicks(
         ulong ticks
     ) {
-        GD.Print($"Synchronizing ticks: ticks:{ticks}, offset:{_tickOffset}, result:{ticks + (ulong)_tickOffset}");
+        GD.Print(
+            $"Synchronizing ticks: current ticks:{Ticks}, target ticks:{ticks}, offset:{_tickOffset}, result:{ticks + (ulong)_tickOffset}");
 
-        Ticks = ticks + (ulong)_tickOffset;
+        ulong catchupTicks = ticks + (ulong)_tickOffset;
+        if (catchupTicks < Ticks) {
+            // We are running too far ahead, so we need to dial back
+            // No need to execute ticks, because we are already ahead
+            Ticks = catchupTicks;
+        } else {
+            // We are running behind, so we need to catch up
+            // Catchup by executing the ticks
+            for (ulong i = Ticks; i < ticks + (ulong)_tickOffset; i++) {
+                HandleTick(true); // Handle catchup ticks directly
+            }
+        }
     }
 
     public void UpdateTickOffset(

@@ -593,15 +593,6 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     }
 
     private void HandleTick() {
-        // Synchronize the client tick with the server tick periodically.
-        // This prevents the client from being out of sync with the server
-        // and never catching up.
-        if (_clientSimulation.Ticks % 100 == 0) {
-            WorldInfoMessage worldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
-                .GetAwaiter().GetResult();
-            _clientSimulation.SynchronizeTicks(worldInfoMessage.CurrentTick);
-        }
-
         _clientPlayer?.HandleTick(_loadedChunks);
 
         foreach (Player player in _players) {
@@ -623,9 +614,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         GetNode<Label>("%ServerTickLabel").Text = serverTick;
         GetNode<Label>("%ClientTickLabel").Text = clientTick;
         GetNode<Label>("%DifferenceTickLabel").Text = tickDifference;
-        GD.Print(serverTick);
-        GD.Print(clientTick);
-        GD.Print(tickDifference);
+        GD.Print($"{serverTick}, {clientTick}, {tickDifference}");
 
 #endif
     }

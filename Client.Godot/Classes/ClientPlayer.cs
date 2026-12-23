@@ -94,8 +94,6 @@ public class ClientPlayer : Player {
         WorldChunkList worldChunkList
     ) {
         // GD.Print($"[{_clientSimulation.Ticks}] Player position: ({Position.X},{Position.Y})");
-        GD.Print(
-            $"[{_clientSimulation.Ticks}] {_movementIntents.Count} {(_movementIntents.Count > 0 ? _movementIntents.First().ToString() : "")}");
 
 #if DEBUG
 
