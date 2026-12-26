@@ -6,12 +6,14 @@ on:
     paths:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
   pull_request:
     branches: [ master ]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -36,7 +38,9 @@ jobs:
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            8.0.x
+            ${{ env.DOTNET_VERSION }}
 
       - name: Install dependencies
         run: dotnet restore
@@ -44,9 +48,65 @@ jobs:
       - name: Build
         run: dotnet build --configuration ExportRelease --no-restore
 
+      - name: Install Godot .NET
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          GODOT_VERSION=4.6.1
+          GODOT_DIR="$RUNNER_TEMP/godot"
+          mkdir -p "$GODOT_DIR"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip" \
+            --output "$GODOT_DIR/godot.zip"
+          unzip -q "$GODOT_DIR/godot.zip" -d "$GODOT_DIR"
+          chmod +x "$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64"
+          echo "GODOT_MONO=$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Build integration services
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          dotnet build Backend.Orleans.Silo/Backend.Orleans.Silo.csproj --configuration Debug --no-restore
+          dotnet build Backend.SignalR/Backend.SignalR.csproj --configuration Debug --no-restore
+
+      - name: Start Azurite
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          npm install --global azurite
+          mkdir -p "$RUNNER_TEMP/azurite"
+          nohup azurite --silent --location "$RUNNER_TEMP/azurite" > "$RUNNER_TEMP/azurite.log" 2>&1 < /dev/null &
+          port_open() { (echo > "/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; }
+          for port in 10000 10001 10002; do
+            for attempt in {1..30}; do
+              if port_open "$port"; then break; fi
+              sleep 1
+            done
+            if ! port_open "$port"; then
+              cat "$RUNNER_TEMP/azurite.log"
+              exit 1
+            fi
+          done
+
+      - name: Start Orleans silo and SignalR
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          (cd Backend.Orleans.Silo/bin/Debug/net8.0 && nohup dotnet Backend.Orleans.Silo.dll > "$RUNNER_TEMP/orleans-silo.log" 2>&1 < /dev/null &)
+          (cd Backend.SignalR/bin/Debug/net8.0 && nohup env ASPNETCORE_URLS=http://localhost:5202 dotnet Backend.SignalR.dll > "$RUNNER_TEMP/signalr.log" 2>&1 < /dev/null &)
+          for attempt in {1..60}; do
+            if (echo > /dev/tcp/127.0.0.1/3110) >/dev/null 2>&1 && curl --silent --fail --output /dev/null \
+              -X POST 'http://localhost:5202/realtimeUpdatesHubClient/negotiate?negotiateVersion=1'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/orleans-silo.log"
+          cat "$RUNNER_TEMP/signalr.log"
+          exit 1
+
       - name: Test
         if: matrix.os != 'ubuntu-latest'
-        run: dotnet test --no-restore --verbosity normal
+        run: dotnet test --no-restore --verbosity normal --filter 'FullyQualifiedName!~Tests.Client.Godot'
         
       - name: Test with coverage
         if: matrix.os == 'ubuntu-latest'
