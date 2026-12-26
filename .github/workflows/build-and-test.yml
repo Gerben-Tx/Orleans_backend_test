@@ -92,7 +92,7 @@ jobs:
         shell: bash
         run: |
           (cd Backend.Orleans.Silo/bin/Debug/net8.0 && nohup dotnet Backend.Orleans.Silo.dll > "$RUNNER_TEMP/orleans-silo.log" 2>&1 < /dev/null &)
-          (cd Backend.SignalR/bin/Debug/net8.0 && nohup env ASPNETCORE_URLS=http://localhost:5202 dotnet Backend.SignalR.dll > "$RUNNER_TEMP/signalr.log" 2>&1 < /dev/null &)
+          (cd Backend.SignalR/bin/Debug/net8.0 && nohup env ASPNETCORE_URLS=http://localhost:5202 dotnet Backend.SignalR.dll > "$RUNNER_TEMP/signalr.log" &)
           for attempt in {1..60}; do
             if (echo > /dev/tcp/127.0.0.1/3110) >/dev/null 2>&1 && curl --silent --fail --output /dev/null \
               -X POST 'http://localhost:5202/realtimeUpdatesHubClient/negotiate?negotiateVersion=1'; then
