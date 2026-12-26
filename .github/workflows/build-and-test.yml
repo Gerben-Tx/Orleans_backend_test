@@ -60,7 +60,7 @@ jobs:
             --output "$GODOT_DIR/godot.zip"
           unzip -q "$GODOT_DIR/godot.zip" -d "$GODOT_DIR"
           chmod +x "$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64"
-          echo "GODOT_MONO=$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+          echo "GODOT_MONO=$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
 
       - name: Build integration services
         if: matrix.os == 'ubuntu-latest'
