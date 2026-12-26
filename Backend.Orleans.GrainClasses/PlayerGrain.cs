@@ -11,6 +11,8 @@ using Path = Roy_T.AStar.Paths.Path;
 namespace Backend.Orleans.GrainClasses;
 
 public class PlayerGrain : BaseGrain, IPlayerGrain {
+    private const double MinTickOffset = 2;
+    private const double MaxTickOffset = 10;
     private static readonly TimeSpan RTT_SAMPLE_TIMEOUT = TimeSpan.FromSeconds(10); // TODO: Determine the right value
     private readonly List<PlayerInput> _inputs = new();
     private readonly ILogger<PlayerGrain> _logger;
@@ -27,6 +29,7 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
     private int _nextRttSampleIndex;
     private Queue<SerializableVector2> _path = new();
     private string? _realtimeUpdatesConnectionId;
+    private int _tickOffset;
 
     public PlayerGrain(
         [PersistentState("player", "tableStore")]
@@ -125,19 +128,36 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
 
         ulong currentTick = _tickManager.GetTicks();
 
+        // _logger.LogDebug(
+        //     $"[{currentTick}] Player position: ({_playerState.State.Position.X},{_playerState.State.Position.Y})");
+
+        // _logger.LogDebug(
+        //     $"All inputs: {_inputs.Count}, Old inputs: {_inputs.Count(input => input.Tick < currentTick)}");
+
         // Dequeue inputs and apply them
         _inputs.RemoveAll(input => input.Tick < currentTick); // Remove old inputs
         List<PlayerInput> inputsForThisTick = _inputs.Where(input => input.Tick == currentTick).ToList();
         foreach (PlayerInput playerInput in inputsForThisTick) {
             _inputs.Remove(playerInput);
             playerInput.Apply(this);
+
+            _logger.LogDebug("Applied input: {InputId}", playerInput.Id);
         }
 
         // Simulate movement
         await MovementUpdate();
 
-        // // Calculate tick offset
+        // Calculate tick offset
         await SendPing(currentTick);
+
+        // Send current offset every 2 seconds
+        if (currentTick % (_tickManager.GetTicksPerSecond() * 2) == 0) {
+            await _realtimeUpdates.SendTickOffset(
+                await GetKey(),
+                this.GetPrimaryKeyString(),
+                _tickOffset,
+                _tickManager.GetTicks());
+        }
     }
 
     public Task<SerializableVector2> GetPosition() {
@@ -221,6 +241,14 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             newQueue.Enqueue(new SerializableVector2((int)edge.End.Position.X, (int)edge.End.Position.Y));
         }
 
+        // Clone the queue to the _path
+        // this is necessary because when we modify the queue, before sending it to the client,
+        // the original queue is modified as well and the client receives only part of the path
+        //
+        // We have to set the _path before sending it to the client
+        // so we don't lag behind. Otherwise, we would need to wait for the client's response.
+        _path = new Queue<SerializableVector2>(newQueue);
+
         _logger.LogDebug(
             "New path created: {Path}",
             string.Join(" | ", newQueue.ToList().ConvertAll<string>(x => $"{x.X},{x.Y}").ToArray()));
@@ -231,11 +259,6 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             newQueue.ToList().ConvertAll<int[]>(x => x.ToArray()).ToArray(),
             id
         );
-
-        // Only update the whole path after sending it back to the client
-        // this solves an issue where the path is dequeued a couple of times
-        // before the new path reaches the client.
-        _path = newQueue;
     }
 
     public Task ReceiveMovementIntent(
@@ -245,6 +268,7 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         ulong id
     ) {
         _inputs.Add(new MovementInput(destinationX, destinationY, tick, id));
+        _logger.LogDebug($"Received movement intent: {destinationX},{destinationY} for tick {tick} with id {id}");
 
         return Task.CompletedTask;
     }
@@ -348,21 +372,15 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
             .ToArray();
         double jitter = 0;
         double requiredLeadMilliseconds = 0;
-        int tickOffset = CalculateTickOffset(
+        _tickOffset = CalculateTickOffset(
             elapsedTimes,
             _tickManager.GetTicksPerSecond(),
             ref jitter,
             ref requiredLeadMilliseconds);
 
-        _metrics.IncrementTickOffsetCounter(tickOffset, await GetKey());
+        _metrics.IncrementTickOffsetCounter(_tickOffset, await GetKey());
         _metrics.IncrementJitterCounter(jitter, await GetKey());
         _metrics.IncrementRequiredLeadMillisecondsCounter(requiredLeadMilliseconds, await GetKey());
-
-        await _realtimeUpdates.SendTickOffset(
-            await GetKey(),
-            this.GetPrimaryKeyString(),
-            tickOffset
-        );
     }
 
     internal static int CalculateTickOffset(
@@ -388,7 +406,11 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         double tickDurationMilliseconds = 1000.0 / ticksPerSecond;
         double safetyMarginMilliseconds = tickDurationMilliseconds;
         requiredLeadMilliseconds = (smoothedRtt / 2) + jitter + safetyMarginMilliseconds;
-        return (int)Math.Min(int.MaxValue, Math.Ceiling(requiredLeadMilliseconds / tickDurationMilliseconds));
+        requiredLeadMilliseconds *= 2; // Account for the latency when sending this to client
+        return (int)Math.Clamp(
+            Math.Ceiling(requiredLeadMilliseconds / tickDurationMilliseconds),
+            MinTickOffset,
+            MaxTickOffset);
     }
 
     public override async Task OnActivateAsync(

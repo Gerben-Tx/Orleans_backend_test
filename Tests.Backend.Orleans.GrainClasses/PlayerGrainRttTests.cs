@@ -8,9 +8,9 @@ public class PlayerGrainRttTests {
     private double _requiredLeadMillisecondsRef;
 
     [Theory]
-    [InlineData(5, 2)]
-    [InlineData(10, 2)]
-    [InlineData(20, 3)]
+    [InlineData(5, 3)]
+    [InlineData(10, 4)]
+    [InlineData(20, 5)]
     public void CalculateTickOffset_ShouldUseConfiguredTickRate(
         uint ticksPerSecond,
         int expectedOffset
@@ -46,7 +46,7 @@ public class PlayerGrainRttTests {
             ref _jitterRef,
             ref _requiredLeadMillisecondsRef);
 
-        Assert.Equal(4, tickOffset);
+        Assert.Equal(7, tickOffset);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class PlayerGrainRttTests {
             ref _jitterRef,
             ref _requiredLeadMillisecondsRef);
 
-        Assert.Equal(2, tickOffset);
+        Assert.Equal(3, tickOffset);
     }
 
     [Fact]

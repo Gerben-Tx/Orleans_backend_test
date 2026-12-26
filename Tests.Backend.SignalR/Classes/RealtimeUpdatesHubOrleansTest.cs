@@ -168,12 +168,12 @@ public class RealtimeUpdatesHubOrleansTest {
         _realtimeUpdatesHubClientContextMock.Setup(x => x.Clients.Group(groupName))
             .Returns(_realtimeUpdatesClientMock.Object)
             .Verifiable(Times.Once);
-        _realtimeUpdatesClientMock.Setup(x => x.TickOffsetChanged(playerId, tickOffset))
+        _realtimeUpdatesClientMock.Setup(x => x.TickOffsetChanged(playerId, tickOffset, 0))
             .Returns(Task.CompletedTask)
             .Verifiable(Times.Once);
 
         // Act
-        await _hub.SendTickOffset(groupName, playerId, tickOffset);
+        await _hub.SendTickOffset(groupName, playerId, tickOffset, 0);
 
         // Assert
         _realtimeUpdatesClientMock.Verify();

@@ -6,12 +6,14 @@ on:
     paths:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
   pull_request:
     branches: [ master ]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [ opened, synchronize, reopened, ready_for_review ]
     paths:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -28,15 +30,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
+        os: [ ubuntu-latest, windows-latest, macOS-latest ]
 
     steps:
       - uses: actions/checkout@v4
-        
+
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            8.0.x
+            ${{ env.DOTNET_VERSION }}
 
       - name: Install dependencies
         run: dotnet restore
@@ -46,8 +50,126 @@ jobs:
 
       - name: Test
         if: matrix.os != 'ubuntu-latest'
-        run: dotnet test --no-restore --verbosity normal
-        
+        run: dotnet test --no-restore --verbosity normal --filter 'FullyQualifiedName!~Tests.Client.Godot'
+
       - name: Test with coverage
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && env.ACT != 'true'
         uses: ./.github/actions/coverage
+
+      - name: Test locally with coverage
+        if: matrix.os == 'ubuntu-latest' && env.ACT == 'true'
+        run: dotnet test --no-restore --verbosity normal --collect:"XPlat Code Coverage" --filter "FullyQualifiedName!~Tests.Client.Godot"
+
+  integration-test:
+    name: integration-test-ubuntu-latest
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    services:
+      azurite:
+        image: mcr.microsoft.com/azure-storage/azurite:latest
+        ports:
+          - 10000:10000
+          - 10001:10001
+          - 10002:10002
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET Core
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            ${{ env.DOTNET_VERSION }}
+
+      - name: Install dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration ExportRelease --no-restore
+
+      - name: Install Godot .NET
+        shell: bash
+        run: |
+          GODOT_VERSION=4.6.1
+          GODOT_DIR="$RUNNER_TEMP/godot"
+          mkdir -p "$GODOT_DIR"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip" \
+            --output "$GODOT_DIR/godot.zip"
+          unzip -q "$GODOT_DIR/godot.zip" -d "$GODOT_DIR"
+          chmod +x "$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64"
+          echo "GODOT_MONO=$GODOT_DIR/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Wait for Azurite
+        shell: bash
+        run: |
+          service_responds() {
+            local status
+            status="$(curl --silent --output /dev/null --max-time 2 --write-out '%{http_code}' "http://127.0.0.1:$1/" || true)"
+            [[ "$status" =~ ^[1-5][0-9][0-9]$ ]]
+          }
+          for port in 10000 10001 10002; do
+            for attempt in {1..60}; do
+              if service_responds "$port"; then break; fi
+              sleep 1
+            done
+            if ! service_responds "$port"; then
+              echo "Azurite did not respond on port $port."
+              exit 1
+            fi
+          done
+
+      - name: Build integration services
+        run: |
+          dotnet build Backend.Orleans.Silo/Backend.Orleans.Silo.csproj --configuration ExportRelease --no-restore
+          dotnet build Backend.SignalR/Backend.SignalR.csproj --configuration ExportRelease --no-restore
+
+      - name: Start Orleans silo
+        shell: bash
+        run: |
+          nohup bash -c 'cd Backend.Orleans.Silo/bin/Debug/net8.0 && exec dotnet Backend.Orleans.Silo.dll' \
+            > "$RUNNER_TEMP/orleans-silo.log" 2>&1 < /dev/null &
+          silo_pid=$!
+          for attempt in {1..60}; do
+            if ! kill -0 "$silo_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/orleans-silo.log"
+              exit 1
+            fi
+            if (echo > /dev/tcp/127.0.0.1/3110) >/dev/null 2>&1 && \
+              curl --silent --output /dev/null --max-time 2 http://127.0.0.1:8080/; then
+              sleep 2
+              if kill -0 "$silo_pid" 2>/dev/null && (echo > /dev/tcp/127.0.0.1/3110) >/dev/null 2>&1; then
+                exit 0
+              fi
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/orleans-silo.log"
+          exit 1
+
+      - name: Start SignalR
+        shell: bash
+        run: |
+          nohup bash -c 'cd Backend.SignalR/bin/Debug/net8.0 && exec env ASPNETCORE_URLS=http://localhost:5202 dotnet Backend.SignalR.dll' \
+            > "$RUNNER_TEMP/signalr.log" 2>&1 < /dev/null &
+          for attempt in {1..60}; do
+            if curl --silent --fail --output /dev/null \
+              -X POST 'http://localhost:5202/realtimeUpdatesHubClient/negotiate?negotiateVersion=1'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/orleans-silo.log"
+          cat "$RUNNER_TEMP/signalr.log"
+          exit 1
+
+      - name: Run Godot integration tests
+        run: dotnet test Tests.Client.Godot/Tests.Client.Godot.csproj --configuration ExportRelease --no-restore --verbosity normal
+
+      - name: Show backend logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          cat "$RUNNER_TEMP/orleans-silo.log" 2>/dev/null || true
+          cat "$RUNNER_TEMP/signalr.log" 2>/dev/null || true

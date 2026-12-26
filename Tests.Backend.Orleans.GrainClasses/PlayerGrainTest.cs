@@ -641,7 +641,11 @@ public class PlayerGrainTest : TestKitBase {
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);
-        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<ulong>()))
             .Returns(Task.CompletedTask);
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
@@ -657,7 +661,9 @@ public class PlayerGrainTest : TestKitBase {
         }
 
         // Assert
-        realtimeUpdatesMock.Verify(x => x.SendTickOffset(playerId, playerId, It.IsAny<int>()), Times.Once);
+        realtimeUpdatesMock.Verify(
+            x => x.SendTickOffset(playerId, playerId, It.IsAny<int>(), It.IsAny<ulong>()),
+            Times.Exactly(6));
     }
 
     [Fact]
@@ -670,7 +676,11 @@ public class PlayerGrainTest : TestKitBase {
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);
-        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<ulong>()))
             .Returns(Task.CompletedTask);
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
@@ -688,17 +698,13 @@ public class PlayerGrainTest : TestKitBase {
         }
 
         // Assert
-        realtimeUpdatesMock.Verify(
-            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
-            Times.Once);
-
         // The latest ten completed samples are retained and each subsequent pong refreshes the estimate.
         currentTick = 50;
         await grain.OnTickAsync();
         await grain.OnPong(10);
         realtimeUpdatesMock.Verify(
-            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
-            Times.Exactly(2));
+            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1), currentTick),
+            Times.Exactly(1));
     }
 
     [Fact]
@@ -737,7 +743,10 @@ public class PlayerGrainTest : TestKitBase {
         Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
         tickManagerMock.Setup(x => x.GetTicks())
             .Returns(currentTick)
-            .Verifiable(Times.Once);
+            .Verifiable(Times.Exactly(2)); // 2 times in OnTickAsync method
+        tickManagerMock.Setup(x => x.GetTicksPerSecond())
+            .Returns(5)
+            .Verifiable(Times.Exactly(3)); // 2 times for PlayerGrain constructor and once in the OnTickAsync method
 
         // Eventually called by the grain when applying the input
         Mock<IPathfindingService> pathfindingServiceMock = Silo.AddServiceProbe<IPathfindingService>();
@@ -780,6 +789,7 @@ public class PlayerGrainTest : TestKitBase {
         ulong currentTick = 0;
         Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
         tickManagerMock.Setup(x => x.GetTicks()).Returns(() => currentTick);
+        tickManagerMock.Setup(x => x.GetTicksPerSecond()).Returns(5);
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);

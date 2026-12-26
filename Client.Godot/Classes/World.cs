@@ -28,6 +28,9 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private RandomNumberGenerator _randomNumberGenerator = new();
     private PackedScene _tileScene = GD.Load<PackedScene>("res://ground.tscn");
     private WorldInfoMessage _worldInfo;
+    public bool DebugEnableHeadlessAutoMovement { get; set; } = false;
+
+    public bool IsInitialized => _initialized;
 
     public Task PlayerNewPathCreated(
         string playerId,
@@ -99,14 +102,27 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
 
     public Task TickOffsetChanged(
         string playerId,
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     ) {
         if (playerId != ServerCommunicator.Instance.PlayerId) {
             return Task.CompletedTask;
         }
 
-        CallDeferred(nameof(HandleTickOffsetChanged), tickOffset);
+        CallDeferred(nameof(HandleTickOffsetChanged), tickOffset, serverTicks);
         return Task.CompletedTask;
+    }
+
+    public event Action<string, Vector2I>? PlayerPositionTargeted;
+
+    public void MoveLocalPlayerTo(
+        Vector2I destination
+    ) {
+        if (!_initialized || _clientPlayer == null) {
+            throw new InvalidOperationException("The local player is not ready.");
+        }
+
+        _clientPlayer.MoveTo(destination);
     }
 
     public async override void _Ready() {
@@ -120,6 +136,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
                     ServerCommunicator.Instance.HubProxy.DebugMoveToChunk(
                         ServerCommunicator.Instance.PlayerName,
                         (int)o.Chunk);
+                }
+
+                if (o.EnableHeadlessAutoMovement) {
+                    GD.Print($"Headless auto movement enabled");
+                    DebugEnableHeadlessAutoMovement = true;
                 }
             });
 #endif
@@ -331,6 +352,10 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private void GroundTileOnOnTileClicked(
         Vector2I position
     ) {
+        if (_clientPlayer.Position == position) {
+            return; // No point in moving to your own position
+        }
+
         _clientPlayer.MoveTo(position);
     }
 
@@ -418,6 +443,10 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             // Convert player to a client player
             _clientPlayer = new ClientPlayer(_clientSimulation, playerObj, _pathfindingService);
 
+#if DEBUG
+            _clientPlayer.DebugEnableHeadlessAutoMovement = DebugEnableHeadlessAutoMovement;
+#endif
+
             playerObj = _clientPlayer;
         }
 
@@ -474,8 +503,11 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         GD.Print(
             $"Updating player {player.Id} from ({player.Position.X},{player.Position.Y}) to ({posX},{posY})...");
 
-        // player.Position = new Vector2I(posX, posY);
         player.UpdatePosition(new Vector2I(posX, posY));
+
+#if DEBUG
+        PlayerPositionTargeted?.Invoke(player.Id, new Vector2I(posX, posY));
+#endif
     }
 
     /// <summary>
@@ -545,32 +577,24 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     }
 
     private void HandleTickOffsetChanged(
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     ) {
         if (_clientSimulation == null) {
             _pendingTickOffset = tickOffset;
             return;
         }
 
-        _clientSimulation.UpdateTickOffset(tickOffset);
+        _clientSimulation.UpdateTickOffset(tickOffset, serverTicks);
     }
 
     private void HandleTick() {
-        // Synchronize the client tick with the server tick periodically.
-        // This prevents the client from being out of sync with the server
-        // and never catching up.
-        if (_clientSimulation.Ticks % 100 == 0) {
-            WorldInfoMessage worldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
-                .GetAwaiter().GetResult();
-            _clientSimulation.SynchronizeTicks(worldInfoMessage.CurrentTick);
-        }
-
-        _clientPlayer?.HandleTick(_worldInfo);
+        _clientPlayer?.HandleTick(_loadedChunks);
 
         foreach (Player player in _players) {
             Vector2I? nextPathPoint = player.GetNextPathPoint();
             if (nextPathPoint == null) {
-                break;
+                continue;
             }
 
             UpdatePlayer(player, nextPathPoint.Value.X, nextPathPoint.Value.Y);
@@ -580,10 +604,14 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         // Show world info
         WorldInfoMessage debugWorldInfoMessage = Task.Run(() => ServerCommunicator.Instance.HubProxy.GetWorldInfo())
             .GetAwaiter().GetResult();
-        GetNode<Label>("%ServerTickLabel").Text = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
-        GetNode<Label>("%ClientTickLabel").Text = $"Client Tick: {_clientSimulation.Ticks}";
-        GetNode<Label>("%DifferenceTickLabel").Text =
-            $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
+        string serverTick = $"Server Tick: {debugWorldInfoMessage.CurrentTick}";
+        string clientTick = $"Client Tick: {_clientSimulation.Ticks}";
+        string tickDifference = $"Difference: {_clientSimulation.Ticks - debugWorldInfoMessage.CurrentTick}";
+        GetNode<Label>("%ServerTickLabel").Text = serverTick;
+        GetNode<Label>("%ClientTickLabel").Text = clientTick;
+        GetNode<Label>("%DifferenceTickLabel").Text = tickDifference;
+        GD.Print($"{serverTick}, {clientTick}, {tickDifference}");
+
 #endif
     }
 

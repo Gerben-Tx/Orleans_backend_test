@@ -13,14 +13,15 @@ public class ClientPlayer : Player {
     private readonly ClientSimulation _clientSimulation;
     private readonly PathfindingService _pathfindingService;
     private readonly RandomNumberGenerator _randomNumberGenerator = new();
-    private ulong _lastSendMovementIntentId = 0;
+    private System.Collections.Generic.Dictionary<ulong, MovementIntent> _movementIntents = new();
+    public bool DebugEnableHeadlessAutoMovement { get; set; } = true;
+
     /// <summary>
     /// Contains the whole path we generated ourselves. This includes vectors we may have already visited.
     /// Used to compare against the path we get from the server to see if we need to update our path or not.
     /// </summary>
     private Array<Vector2I>? PredictedPath { get; set; }
     private Array<Vector2I>? ServerPath { get; set; }
-    private int _remainingPointsOnPath => Path?.Count ?? 0;
 
     public ClientPlayer(
         string id,
@@ -33,6 +34,10 @@ public class ClientPlayer : Player {
         _pathfindingService = pathfindingService;
 
         PlayerNode.GetNode<Camera3D>("Camera3D").Current = true;
+
+#if DEBUG
+        DebugDraw2D.Config.TextBlockPosition = DebugDraw2DConfig.BlockPosition.LeftBottom;
+#endif
     }
 
     public ClientPlayer(
@@ -44,25 +49,25 @@ public class ClientPlayer : Player {
     public void MoveTo(
         Vector2I newPosition
     ) {
-        GD.Print($"Sending movement intent ({newPosition.X},{newPosition.Y},{_clientSimulation.Ticks})");
-        ServerCommunicator.Instance.HubProxy.SendMovementIntent(
+        ulong ticks = _clientSimulation.Ticks;
+        ulong id = _clientSimulation.Ticks;
+        MovementIntent movementIntent = new(
             Name,
             newPosition.X,
             newPosition.Y,
-            _clientSimulation.Ticks,
-            ++_lastSendMovementIntentId
+            ticks,
+            id
         );
-
-        ApplyClientSidePrediction(newPosition);
+        _movementIntents[id] = movementIntent;
     }
 
     private void ApplyClientSidePrediction(
-        Vector2I newPosition
+        MovementIntent movementIntent
     ) {
         // Use pathfinding service to get the path locally
         Task<Path?> path = _pathfindingService.FindPath(
             new System.Numerics.Vector2(Position.X, Position.Y),
-            new System.Numerics.Vector2(newPosition.X, newPosition.Y)
+            new System.Numerics.Vector2(movementIntent.DestinationX, movementIntent.DestinationY)
         );
 
         // Give new path to player
@@ -78,12 +83,57 @@ public class ClientPlayer : Player {
                 task.Result.Edges.ToList()
                     .ConvertAll(input => new Vector2I((int)input.End.Position.X, (int)input.End.Position.Y)));
             PredictedPath = (Array<Vector2I>)[.. Path];
+            movementIntent.ClientPredictedPath = PredictedPath;
         });
     }
 
     public void HandleTick(
-        WorldInfoMessage worldInfo
+        WorldChunkList worldChunkList
     ) {
+        // GD.Print($"[{_clientSimulation.Ticks}] Player position: ({Position.X},{Position.Y})");
+
+#if DEBUG
+
+        #region Move debug clients into random positions in visible chunks (must be before sending intent to server)
+
+        if (DebugEnableHeadlessAutoMovement) {
+            ulong waitDelayInTicks = (ulong)_randomNumberGenerator.RandiRange(4, 40);
+            if (_movementIntents.Count == 0 &&
+                (Path == null || Path.Count == 0) &&
+                _clientSimulation.Ticks % waitDelayInTicks == 0
+               ) {
+                int randomChunkIndex = _randomNumberGenerator.RandiRange(0, worldChunkList.Count - 1);
+                if (worldChunkList[randomChunkIndex].Tiles.Count > 0) {
+                    int randomChunkTileIndex = _randomNumberGenerator.RandiRange(
+                        0,
+                        worldChunkList[randomChunkIndex].Tiles.Count - 1);
+
+                    MoveTo(worldChunkList[randomChunkIndex].Tiles[randomChunkTileIndex].ServerPosition);
+                }
+            }
+        }
+
+        #endregion
+
+#endif
+
+        // Send movement intent to server (if we have one for this tick)
+        _movementIntents.TryGetValue(_clientSimulation.Ticks, out MovementIntent? movementIntent);
+        if (movementIntent != null) {
+            ApplyClientSidePrediction(movementIntent);
+
+            GD.Print(
+                $"Sending movement intent {movementIntent}");
+            ServerCommunicator.Instance.HubProxy.SendMovementIntent(
+                movementIntent.PlayerName,
+                movementIntent.DestinationX,
+                movementIntent.DestinationY,
+                movementIntent.Tick,
+                movementIntent.Id
+            );
+            movementIntent.IsSentToServer = true;
+        }
+
 #if DEBUG
         PlayerPositionMessage? debugPlayerPositionMessage = Task.Run(() =>
             ServerCommunicator.Instance.HubProxy.DebugGetPlayerPosition(Name)).GetAwaiter().GetResult();
@@ -115,23 +165,19 @@ public class ClientPlayer : Player {
                 arrow_size: 1.5f);
         }
 
-        #region Move debug clients into random positions
+        #region Show movement intents
 
-        if (DisplayServer.WindowCanDraw()) {
-            // Ignore real clients
-            // so we only move debug clients
-            return;
+        DebugDraw2D.BeginTextGroup("Movement intents:", 1);
+
+        if (_movementIntents.Count > 0) {
+            foreach (KeyValuePair<ulong, MovementIntent> keyValuePair in _movementIntents) {
+                DebugDraw2D.SetText(keyValuePair.Key.ToString(), keyValuePair.Value.ToString(), duration: 10);
+            }
+        } else {
+            DebugDraw2D.SetText("None");
         }
 
-        if (Path?.Count > 0) {
-            return;
-        }
-
-        Vector2I randomPos = new(
-            _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeX * worldInfo.ChunkSizeX),
-            _randomNumberGenerator.RandiRange(0, worldInfo.WorldSizeY * worldInfo.ChunkSizeY)
-        );
-        MoveTo(randomPos);
+        DebugDraw2D.EndTextGroup();
 
         #endregion
 
@@ -142,9 +188,26 @@ public class ClientPlayer : Player {
         Array<Vector2I> serverPath,
         ulong? id
     ) {
-        if (id != null && id != _lastSendMovementIntentId) {
-            // If we have an id and it doesn't match the last send movement intent id, ignore the new path
-            GD.Print("Ignoring new path with id: ", id);
+        if (id == null) {
+            GD.Print("Ignoring new path, because of missing id");
+            return;
+        }
+
+        // Get the current movement intent
+        _movementIntents.Remove(id.Value, out MovementIntent? movementIntent);
+
+        // Remove all intents with id smaller than the received id
+        // This cleans up intents that are no longer relevant
+        foreach (KeyValuePair<ulong, MovementIntent> keyValuePair in from keyValuePair in _movementIntents
+                 let intent = keyValuePair.Value
+                 where intent.Id < id.Value
+                 select keyValuePair) {
+            _movementIntents.Remove(keyValuePair.Key);
+        }
+
+        if (movementIntent == null) {
+            // If we have an id, and it doesn't match any movement intents, ignore the new path
+            GD.Print($"Ignoring new path with id: {id}, because of missing local movement intent");
             return;
         }
 
@@ -157,35 +220,22 @@ public class ClientPlayer : Player {
             return;
         }
 
-        // Check if server path matches predicted path
-        Array<Vector2I> serverPathSliced = serverPath.GetSliceRange(
-            _remainingPointsOnPath * -1,
-            serverPath.Count); // Only verify the remaining points on the path
-        Array<Vector2I> predictedPathSliced = PredictedPath.GetSliceRange(
-            _remainingPointsOnPath * -1,
-            PredictedPath.Count);
-
 #if DEBUG
-        GD.Print($"Remaining points on path: {_remainingPointsOnPath}");
         GD.Print($"Current position: [{Position.X}, {Position.Y}]");
         GD.Print(
             $"Current path:          {string.Join(" | ", Path.Select(row => $"[{string.Join(", ", row)}]"))}");
         GD.Print(
-            $"Predicted path:        {string.Join(" | ", PredictedPath.Select(row => $"[{string.Join(", ", row)}]"))}");
-        GD.Print(
-            $"Predicted sliced path: {string.Join(" | ", predictedPathSliced.Select(row => $"[{string.Join(", ", row)}]"))}");
+            $"Predicted path:        {string.Join(" | ", movementIntent.ClientPredictedPath.Select(row => $"[{string.Join(", ", row)}]"))}");
         GD.Print(
             $"Server path:           {string.Join(" | ", serverPath.Select(row => $"[{string.Join(", ", row)}]"))}");
-        GD.Print(
-            $"Server sliced path:    {string.Join(" | ", serverPathSliced.Select(row => $"[{string.Join(", ", row)}]"))}");
 #endif
 
         bool predictedPathValid = false;
-        foreach (Vector2I serverVector in serverPathSliced) {
-            int serverIndex = serverPathSliced.IndexOf(serverVector);
+        foreach (Vector2I serverVector in serverPath) {
+            int serverIndex = serverPath.IndexOf(serverVector);
 
             // Validate that the client vector and server vector match
-            Vector2 clientVector = predictedPathSliced[serverIndex];
+            Vector2 clientVector = movementIntent.ClientPredictedPath[serverIndex];
             if (clientVector.Equals(serverVector)) {
                 // Client vector and server match, so continue to next vector
                 predictedPathValid = true;
@@ -197,19 +247,21 @@ public class ClientPlayer : Player {
             break;
         }
 
+#if DEBUG
+        DebugDraw2D.SetText(
+            "Path status",
+            predictedPathValid ? "OK" : "Overriding path!",
+            duration: 10,
+            color_of_value: predictedPathValid ? Colors.Green : Colors.Red);
+#endif
+
         if (predictedPathValid) {
             return; // Don't do anything if predicted path is valid
         }
 
         GD.Print("Predicted path doesn't match server path, override path with server path");
-#if DEBUG
-        DebugDraw2D.Config.TextBlockOffset = new Vector2I(
-            (int)PlayerNode.GetViewport().GetVisibleRect().Size.X / 2,
-            (int)PlayerNode.GetViewport().GetVisibleRect().Size.Y / 2);
-        DebugDraw2D.SetText("Overriding path!", duration: 3);
-#endif
+
         PredictedPath = null;
-        SetPathFromArray(serverPathSliced);
-        // SetPathFromArray(serverPath);
+        SetPathFromArray(serverPath);
     }
 }

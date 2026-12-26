@@ -9,12 +9,14 @@ on:
     paths-ignore:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
   pull_request:
     branches: [ master ]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [ opened, synchronize, reopened, ready_for_review ]
     paths-ignore:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
 
 jobs:
   build-and-test:
@@ -24,7 +26,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
+        os: [ ubuntu-latest, windows-latest, macOS-latest ]
     
     steps:
       - run: echo "No relevant changes; tests skipped"

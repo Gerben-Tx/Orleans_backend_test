@@ -1,0 +1,3 @@
+-P ubuntu-latest=catthehacker/ubuntu:dotnet-latest
+--container-architecture linux/amd64
+--env DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
