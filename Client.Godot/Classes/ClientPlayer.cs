@@ -14,10 +14,7 @@ public class ClientPlayer : Player {
     private readonly PathfindingService _pathfindingService;
     private readonly RandomNumberGenerator _randomNumberGenerator = new();
     private System.Collections.Generic.Dictionary<ulong, MovementIntent> _movementIntents = new();
-
-#if DEBUG
     public bool DebugEnableHeadlessAutoMovement { get; set; } = true;
-#endif
 
     /// <summary>
     /// Contains the whole path we generated ourselves. This includes vectors we may have already visited.

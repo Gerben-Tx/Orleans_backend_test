@@ -28,9 +28,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private RandomNumberGenerator _randomNumberGenerator = new();
     private PackedScene _tileScene = GD.Load<PackedScene>("res://ground.tscn");
     private WorldInfoMessage _worldInfo;
-#if DEBUG
     public bool DebugEnableHeadlessAutoMovement { get; set; } = false;
-#endif
 
     public bool IsInitialized => _initialized;
 
@@ -115,9 +113,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         return Task.CompletedTask;
     }
 
-#if DEBUG
     public event Action<string, Vector2I>? PlayerPositionTargeted;
-#endif
 
     public void MoveLocalPlayerTo(
         Vector2I destination
