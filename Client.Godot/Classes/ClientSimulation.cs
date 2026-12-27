@@ -39,7 +39,7 @@ public class ClientSimulation {
         _tickDurationSeconds = 1.0 / serverTicksPerSecond;
         Ticks = ticks + (ulong)_tickOffset;
 
-        // SynchronizeTicks(ticks);
+        SynchronizeTicks(ticks);
     }
 
     public void _Process(

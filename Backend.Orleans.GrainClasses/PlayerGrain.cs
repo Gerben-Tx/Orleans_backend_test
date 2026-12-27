@@ -29,7 +29,7 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
     private int _nextRttSampleIndex;
     private Queue<SerializableVector2> _path = new();
     private string? _realtimeUpdatesConnectionId;
-    private int _tickOffset;
+    private int _tickOffset = -1;
 
     public PlayerGrain(
         [PersistentState("player", "tableStore")]
@@ -151,7 +151,8 @@ public class PlayerGrain : BaseGrain, IPlayerGrain {
         await SendPing(currentTick);
 
         // Send current offset every 2 seconds
-        if (currentTick % (_tickManager.GetTicksPerSecond() * 2) == 0) {
+        // if we have an offset (-1 means no offset yet)
+        if (currentTick % (_tickManager.GetTicksPerSecond() * 2) == 0 && _tickOffset != -1) {
             await _realtimeUpdates.SendTickOffset(
                 await GetKey(),
                 this.GetPrimaryKeyString(),
