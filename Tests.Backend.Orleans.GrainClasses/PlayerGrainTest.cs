@@ -650,20 +650,28 @@ public class PlayerGrainTest : TestKitBase {
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
 
+        // Act
+        int pings = 0;
         for (currentTick = 0; currentTick <= 50; currentTick++) {
             await grain.OnTickAsync();
-        }
-
-        // Act
-        await grain.OnPong(0);
-        for (int sampleIndex = 1; sampleIndex <= 10; sampleIndex++) {
-            await grain.OnPong(sampleIndex);
+            if (currentTick % 5 == 0) {
+                // We only send out pings on every 5th tick
+                // So a pong should be received around that time
+                await grain.OnPong(pings++);
+            }
         }
 
         // Assert
         realtimeUpdatesMock.Verify(
             x => x.SendTickOffset(playerId, playerId, It.IsAny<int>(), It.IsAny<ulong>()),
-            Times.Exactly(6));
+            Times.Once);
+        // We expect 1 SendTickOffset when the tick reaches 50
+        // Because the _tickOffset must be -1 and is calculated after 10 samples have been collected
+        // Each sample is created on the 5th tick (and tick 0)
+        // So 10 * 5 = 50 ticks - 1 tick for tick 0 = 45 ticks.
+        // At 45 ticks, the _tickOffset is calculated
+        // Now we have to wait until currentTick % (_tickManager.GetTicksPerSecond() * 2) == 0
+        // which is when currentTick = 50
     }
 
     [Fact]
