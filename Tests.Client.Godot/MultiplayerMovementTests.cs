@@ -104,10 +104,10 @@ public class MultiplayerMovementTests {
     [Fact]
     public async Task LocalAndRemoteClientsSeeMovementAlongTheExpectedPath() {
         // Arrange
-        _headless = false;
-        using CancellationTokenSource timeout = new(); // No timeout
+        // _headless = false;
+        // using CancellationTokenSource timeout = new(); // No timeout
 
-        // using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10)); // Timeout until test is failed
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10)); // Timeout until test is failed
         string projectPath = FindGodotProject();
         string logFolderPath = Path.Combine(AppContext.BaseDirectory, "logs");
         string runId = Guid.NewGuid().ToString("N");
