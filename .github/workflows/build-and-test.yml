@@ -50,15 +50,11 @@ jobs:
 
       - name: Test
         if: matrix.os != 'ubuntu-latest'
-        run: dotnet test --no-restore --verbosity normal --filter 'FullyQualifiedName!~Tests.Client.Godot'
+        run: dotnet test --no-restore --configuration Testing --no-build --verbosity normal --filter 'FullyQualifiedName!~Tests.Client.Godot'
 
       - name: Test with coverage
-        if: matrix.os == 'ubuntu-latest' && env.ACT != 'true'
+        if: matrix.os == 'ubuntu-latest'
         uses: ./.github/actions/coverage
-
-      - name: Test locally with coverage
-        if: matrix.os == 'ubuntu-latest' && env.ACT == 'true'
-        run: dotnet test --no-restore --verbosity normal --collect:"XPlat Code Coverage" --filter "FullyQualifiedName!~Tests.Client.Godot"
 
   integration-test:
     name: integration-test-ubuntu-latest
@@ -158,9 +154,6 @@ jobs:
           cat "$RUNNER_TEMP/orleans-silo.log"
           cat "$RUNNER_TEMP/signalr.log"
           exit 1
-      
-      #      - name: Build Godot integration test host
-      #        run: dotnet build Tests.Client.Godot/Tests.Client.Godot.csproj --configuration Testing --no-restore
 
       - name: Stage Testing assembly for Godot runtime
         shell: bash

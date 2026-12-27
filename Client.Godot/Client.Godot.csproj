@@ -21,10 +21,8 @@
         <PackageReference Include="CommandLineParser" Version="2.9.1"/>
         <PackageReference Include="RandomFriendlyNameGenerator" Version="1.0.9"/>
     </ItemGroup>
-    <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(Configuration)' != 'ExportDebug' And '$(Configuration)' != 'Testing'">
         <Compile Remove="Classes\Debug\*"/>
+        <Compile Remove="Testing\*"/>
     </ItemGroup>
-    <PropertyGroup Condition="'$(EnableTestingSymbol)' == 'true'">
-        <DefineConstants>$(DefineConstants);TESTING</DefineConstants>
-    </PropertyGroup>
 </Project>
