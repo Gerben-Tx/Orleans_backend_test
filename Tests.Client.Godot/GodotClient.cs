@@ -60,6 +60,7 @@ internal sealed class GodotClient : IAsyncDisposable {
 
     public static async Task<GodotClient> StartAsync(
         string projectPath,
+        string logFolderPath,
         string name,
         int chunk,
         CancellationToken cancellationToken,
@@ -87,6 +88,8 @@ internal sealed class GodotClient : IAsyncDisposable {
 
         start.ArgumentList.Add("--path");
         start.ArgumentList.Add(projectPath);
+        start.ArgumentList.Add("--log-file");
+        start.ArgumentList.Add(Path.Combine(logFolderPath, $"{name}.log"));
         start.ArgumentList.Add("res://Testing/TestWorker.tscn");
         start.Environment["GODOT_TEST_PORT"] = port.ToString();
         start.Environment["GODOT_TEST_PLAYER_NAME"] = name;

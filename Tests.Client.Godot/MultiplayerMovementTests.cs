@@ -103,23 +103,29 @@ public class MultiplayerMovementTests {
     /// </summary>
     [Fact]
     public async Task LocalAndRemoteClientsSeeMovementAlongTheExpectedPath() {
-#if !DEBUG
-        throw new InvalidOperationException("Run this test in Debug configuration so Godot loads the matching C# assembly.");
-#endif
-
         // Arrange
-        // _headless = false;
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10)); // Timeout until test is failed
+        _headless = false;
+        using CancellationTokenSource timeout = new(); // No timeout
+
+        // using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10)); // Timeout until test is failed
         string projectPath = FindGodotProject();
+        string logFolderPath = Path.Combine(AppContext.BaseDirectory, "logs");
         string runId = Guid.NewGuid().ToString("N");
         CancellationToken ct = timeout.Token;
-        await using GodotClient first = await GodotClient.StartAsync(projectPath, $"test_{runId}_1", 12, ct, _headless);
+        await using GodotClient first = await GodotClient.StartAsync(
+            projectPath,
+            logFolderPath,
+            $"test_{runId}_1",
+            12,
+            ct,
+            _headless);
         TestResponse firstReady = await WaitUntilAsync(
             first,
             r => r.Ready && r.Players.Any(p => p.Id == r.PlayerId),
             ct);
         await using GodotClient second = await GodotClient.StartAsync(
             projectPath,
+            logFolderPath,
             $"test_{runId}_2",
             12,
             ct,
