@@ -3,8 +3,11 @@
         <TargetFramework>net8.0</TargetFramework>
         <EnableDynamicLoading>true</EnableDynamicLoading>
         <Nullable>enable</Nullable>
-        <Configurations>Debug;ExportDebug;ExportRelease;Release</Configurations>
+        <Configurations>Debug;ExportDebug;ExportRelease;Release;Testing</Configurations>
         <Platforms>AnyCPU</Platforms>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)' == 'Testing' ">
+        <DebugSymbols>true</DebugSymbols>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.9"/>
@@ -14,11 +17,14 @@
         <ProjectReference Include="..\Backend.SignalR.SharedContracts\Backend.SignalR.SharedContracts.csproj"/>
         <ProjectReference Include="..\Shared.Pathfinding\Shared.Pathfinding.csproj"/>
     </ItemGroup>
-    <ItemGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'ExportDebug'">
+    <ItemGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'ExportDebug' Or '$(Configuration)' == 'Testing'">
         <PackageReference Include="CommandLineParser" Version="2.9.1"/>
         <PackageReference Include="RandomFriendlyNameGenerator" Version="1.0.9"/>
     </ItemGroup>
     <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
         <Compile Remove="Classes\Debug\*"/>
     </ItemGroup>
+    <PropertyGroup Condition="'$(EnableTestingSymbol)' == 'true'">
+        <DefineConstants>$(DefineConstants);TESTING</DefineConstants>
+    </PropertyGroup>
 </Project>

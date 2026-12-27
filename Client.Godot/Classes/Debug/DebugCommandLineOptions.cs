@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || TESTING
 using CommandLine;
 
 namespace Client.Godot.Classes.Debug;

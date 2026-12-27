@@ -112,6 +112,9 @@ public partial class TestWorker : Node {
                     }).ToList();
             }
 
+            GD.Print(
+                $"TestWorker: Request: Command: {request.Command}, PlayerId: {request.PlayerId}, Id: {request.Id}");
+
             switch (request.Command) {
                 case "status": break;
                 case "observe":
@@ -119,15 +122,19 @@ public partial class TestWorker : Node {
                         throw new InvalidOperationException($"Player {request.PlayerId} is not visible.");
                     _observations[request.PlayerId] = new TestObservation();
                     _observations[request.PlayerId].Positions.Add(Point(FindPlayer(request.PlayerId)!.Position));
+                    GD.Print($"Observation added: Position: {Point(FindPlayer(request.PlayerId)!.Position)}");
                     break;
                 case "observation":
                     if (!_observations.TryGetValue(request.PlayerId, out TestObservation? observation))
                         throw new InvalidOperationException($"Not observing {request.PlayerId}.");
                     response.Observation = observation;
+                    GD.Print(
+                        $"Observation returned: Positions: {string.Join(", ", observation.Positions)}, Targets: {string.Join(", ", observation.Targets)}");
                     break;
                 case "move":
                     if (!response.Ready) throw new InvalidOperationException("World is not ready.");
                     _world!.MoveLocalPlayerTo(new Vector2I(request.X, request.Y));
+                    GD.Print($"Move: Position: {new Vector2I(request.X, request.Y)}");
                     break;
                 case "shutdown": break;
                 default: throw new InvalidOperationException($"Unknown command: {request.Command}");

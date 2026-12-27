@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet("push", "pull_request")]
-    [string]$EventName = "push"
+    [string]$Event = "push",
+    [string]$Job
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,10 +22,11 @@ try {
         throw "Docker is not running. Start Docker Desktop with the Linux container engine, then rerun this script."
     }
 
-    & act $EventName `
+    & act $Event `
         --workflows .github/workflows/build-and-test.yml `
         --concurrent-jobs 1 `
-        --matrix os:ubuntu-latest
+        --matrix os:ubuntu-latest `
+        --job $Job
 
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE

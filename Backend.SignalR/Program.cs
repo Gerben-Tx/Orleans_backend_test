@@ -21,7 +21,7 @@ builder.Services
     // .AddHostedService<OrleansStreamListenerService>()
     .AddSignalR();
 // .AddOrleans();
-#if DEBUG
+#if DEBUG || TESTING
 builder.Logging.AddFilter("Backend.SignalR", LogLevel.Debug);
 #else
 builder.Logging.AddFilter("Backend.SignalR", LogLevel.Error);

@@ -109,12 +109,10 @@ public class MultiplayerMovementTests {
 
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10)); // Timeout until test is failed
         string projectPath = FindGodotProject();
-        string logFolderPath = Path.Combine(AppContext.BaseDirectory, "logs");
         string runId = Guid.NewGuid().ToString("N");
         CancellationToken ct = timeout.Token;
         await using GodotClient first = await GodotClient.StartAsync(
             projectPath,
-            logFolderPath,
             $"test_{runId}_1",
             12,
             ct,
@@ -125,7 +123,6 @@ public class MultiplayerMovementTests {
             ct);
         await using GodotClient second = await GodotClient.StartAsync(
             projectPath,
-            logFolderPath,
             $"test_{runId}_2",
             12,
             ct,

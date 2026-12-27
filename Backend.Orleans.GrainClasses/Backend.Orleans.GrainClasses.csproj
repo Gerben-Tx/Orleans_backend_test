@@ -4,22 +4,24 @@
         <TargetFramework>net8.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <Configurations>Debug;Release;Testing</Configurations>
+        <Platforms>AnyCPU</Platforms>
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\Backend.Orleans.SharedContracts\Backend.Orleans.SharedContracts.csproj" />
-      <ProjectReference Include="..\Backend.SignalR.SharedContracts\Backend.SignalR.SharedContracts.csproj" />
+        <ProjectReference Include="..\Backend.Orleans.SharedContracts\Backend.Orleans.SharedContracts.csproj"/>
+        <ProjectReference Include="..\Backend.SignalR.SharedContracts\Backend.SignalR.SharedContracts.csproj"/>
     </ItemGroup>
 
     <ItemGroup>
-      <InternalsVisibleTo Include="Tests.Backend.Orleans.GrainClasses" />
+        <InternalsVisibleTo Include="Tests.Backend.Orleans.GrainClasses"/>
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="Microsoft.Orleans.Runtime" Version="9.2.1" />
-      <PackageReference Include="Microsoft.Orleans.Sdk" Version="9.2.1" />
-      <PackageReference Include="Microsoft.Orleans.Streaming" Version="9.2.1" />
-      <PackageReference Include="RoyT.AStar" Version="3.0.2" />
+        <PackageReference Include="Microsoft.Orleans.Runtime" Version="9.2.1"/>
+        <PackageReference Include="Microsoft.Orleans.Sdk" Version="9.2.1"/>
+        <PackageReference Include="Microsoft.Orleans.Streaming" Version="9.2.1"/>
+        <PackageReference Include="RoyT.AStar" Version="3.0.2"/>
     </ItemGroup>
 
 </Project>

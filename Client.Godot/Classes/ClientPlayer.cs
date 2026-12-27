@@ -14,7 +14,9 @@ public class ClientPlayer : Player {
     private readonly PathfindingService _pathfindingService;
     private readonly RandomNumberGenerator _randomNumberGenerator = new();
     private System.Collections.Generic.Dictionary<ulong, MovementIntent> _movementIntents = new();
+#if DEBUG || TESTING
     public bool DebugEnableHeadlessAutoMovement { get; set; } = true;
+#endif
 
     /// <summary>
     /// Contains the whole path we generated ourselves. This includes vectors we may have already visited.
@@ -92,7 +94,7 @@ public class ClientPlayer : Player {
     ) {
         // GD.Print($"[{_clientSimulation.Ticks}] Player position: ({Position.X},{Position.Y})");
 
-#if DEBUG
+#if DEBUG || TESTING
 
         #region Move debug clients into random positions in visible chunks (must be before sending intent to server)
 

@@ -46,7 +46,7 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --configuration ExportRelease --no-restore
+        run: dotnet build --configuration Testing --no-restore
 
       - name: Test
         if: matrix.os != 'ubuntu-latest'
@@ -86,7 +86,7 @@ jobs:
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --configuration ExportRelease --no-restore
+        run: dotnet build --configuration Testing --no-restore
 
       - name: Install Godot .NET
         shell: bash
@@ -120,15 +120,10 @@ jobs:
             fi
           done
 
-      - name: Build integration services
-        run: |
-          dotnet build Backend.Orleans.Silo/Backend.Orleans.Silo.csproj --configuration ExportRelease --no-restore
-          dotnet build Backend.SignalR/Backend.SignalR.csproj --configuration ExportRelease --no-restore
-
       - name: Start Orleans silo
         shell: bash
         run: |
-          nohup bash -c 'cd Backend.Orleans.Silo/bin/Debug/net8.0 && exec dotnet Backend.Orleans.Silo.dll' \
+          nohup bash -c 'cd Backend.Orleans.Silo/bin/Testing/net8.0 && exec dotnet Backend.Orleans.Silo.dll' \
             > "$RUNNER_TEMP/orleans-silo.log" 2>&1 < /dev/null &
           silo_pid=$!
           for attempt in {1..60}; do
@@ -151,7 +146,7 @@ jobs:
       - name: Start SignalR
         shell: bash
         run: |
-          nohup bash -c 'cd Backend.SignalR/bin/Debug/net8.0 && exec env ASPNETCORE_URLS=http://localhost:5202 dotnet Backend.SignalR.dll' \
+          nohup bash -c 'cd Backend.SignalR/bin/Testing/net8.0 && exec env ASPNETCORE_URLS=http://localhost:5202 dotnet Backend.SignalR.dll' \
             > "$RUNNER_TEMP/signalr.log" 2>&1 < /dev/null &
           for attempt in {1..60}; do
             if curl --silent --fail --output /dev/null \
@@ -163,13 +158,30 @@ jobs:
           cat "$RUNNER_TEMP/orleans-silo.log"
           cat "$RUNNER_TEMP/signalr.log"
           exit 1
+      
+      #      - name: Build Godot integration test host
+      #        run: dotnet build Tests.Client.Godot/Tests.Client.Godot.csproj --configuration Testing --no-restore
+
+      - name: Stage Testing assembly for Godot runtime
+        shell: bash
+        run: |
+          godot_testing_bin="Client.Godot/.godot/mono/temp/bin/Testing"
+          godot_runtime_bin="Client.Godot/.godot/mono/temp/bin/Debug"
+          test -f "$godot_testing_bin/Client.Godot.dll"
+          mkdir -p "$godot_runtime_bin"
+          cp -a "$godot_testing_bin/." "$godot_runtime_bin/"
+          test -f "$godot_runtime_bin/Client.Godot.dll"
 
       - name: Run Godot integration tests
-        run: dotnet test Tests.Client.Godot/Tests.Client.Godot.csproj --configuration ExportRelease --no-restore --verbosity normal
+        run: GODOT_TEST_LOG_OUTPUT=$RUNNER_TEMP/godot_log ; dotnet test Tests.Client.Godot/Tests.Client.Godot.csproj --configuration Testing --no-build --no-restore --verbosity normal
 
       - name: Show backend logs on failure
         if: failure()
         shell: bash
         run: |
+          echo -e "\n\n\n------------ $RUNNER_TEMP/orleans-silo.log ------------\n\n\n"
           cat "$RUNNER_TEMP/orleans-silo.log" 2>/dev/null || true
+          echo -e "\n\n\n------------ $RUNNER_TEMP/signalr.log ------------\n\n\n"
           cat "$RUNNER_TEMP/signalr.log" 2>/dev/null || true
+          echo -e "\n\n\n------------ $RUNNER_TEMP/godot_log/* ------------\n\n\n"
+          find ./ -name '*.log' -exec bash -c 'echo "------------ {} ------------" && cat {}' \;

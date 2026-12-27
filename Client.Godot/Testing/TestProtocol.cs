@@ -15,6 +15,8 @@ public sealed class TestRequest {
 public sealed class TestPoint {
     public float X { get; set; }
     public float Y { get; set; }
+
+    public override string ToString() => $"({X}, {Y})";
 }
 
 public sealed class TestPlayer {

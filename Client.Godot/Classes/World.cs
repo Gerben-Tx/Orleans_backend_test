@@ -7,7 +7,7 @@ using Godot;
 using Godot.Collections;
 using Shared.Pathfinding;
 
-#if DEBUG
+#if DEBUG || TESTING
 using CommandLine;
 using Client.Godot.Classes.Debug;
 #endif
@@ -28,7 +28,9 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     private RandomNumberGenerator _randomNumberGenerator = new();
     private PackedScene _tileScene = GD.Load<PackedScene>("res://ground.tscn");
     private WorldInfoMessage _worldInfo;
+#if DEBUG || TESTING
     public bool DebugEnableHeadlessAutoMovement { get; set; } = false;
+#endif
 
     public bool IsInitialized => _initialized;
 
@@ -113,7 +115,9 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
         return Task.CompletedTask;
     }
 
+#if TESTING
     public event Action<string, Vector2I>? PlayerPositionTargeted;
+#endif
 
     public void MoveLocalPlayerTo(
         Vector2I destination
@@ -128,7 +132,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
     public async override void _Ready() {
         base._Ready();
 
-#if DEBUG
+#if DEBUG || TESTING
         Parser.Default.ParseArguments<DebugCommandLineOptions>(OS.GetCmdlineArgs())
             .WithParsed(o => {
                 if (o.Chunk != null) {
@@ -443,7 +447,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
             // Convert player to a client player
             _clientPlayer = new ClientPlayer(_clientSimulation, playerObj, _pathfindingService);
 
-#if DEBUG
+#if DEBUG || TESTING
             _clientPlayer.DebugEnableHeadlessAutoMovement = DebugEnableHeadlessAutoMovement;
 #endif
 
@@ -505,7 +509,7 @@ public partial class World : Node3D, IRealtimeUpdatesClient {
 
         player.UpdatePosition(new Vector2I(posX, posY));
 
-#if DEBUG
+#if TESTING
         PlayerPositionTargeted?.Invoke(player.Id, new Vector2I(posX, posY));
 #endif
     }

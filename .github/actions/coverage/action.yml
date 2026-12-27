@@ -3,8 +3,8 @@ description: "Generate, upload, and comment on coverage"
 
 runs:
   using: "composite"
-  steps:     
-    - name: Test with coverage
+  steps:
+    - name: Test with coverage (excluding integration tests)
       run: dotnet test --no-restore --verbosity normal --collect:"XPlat Code Coverage" --filter "FullyQualifiedName!~Tests.Client.Godot"
       shell: bash
 

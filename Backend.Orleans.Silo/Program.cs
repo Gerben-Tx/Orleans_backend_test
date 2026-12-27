@@ -49,7 +49,7 @@ using IHost host = new HostBuilder()
                 }
             )
             .ConfigureLogging(logging => {
-#if DEBUG
+#if DEBUG || TESTING
                 logging
                     .AddFilter("Backend.Orleans", LogLevel.Debug) // Enable debug logging only for our loggers
                     .AddFilter("Microsoft.AspNetCore.SignalR", LogLevel.Debug)

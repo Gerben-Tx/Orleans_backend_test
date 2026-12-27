@@ -60,7 +60,6 @@ internal sealed class GodotClient : IAsyncDisposable {
 
     public static async Task<GodotClient> StartAsync(
         string projectPath,
-        string logFolderPath,
         string name,
         int chunk,
         CancellationToken cancellationToken,
@@ -70,6 +69,11 @@ internal sealed class GodotClient : IAsyncDisposable {
         if (string.IsNullOrWhiteSpace(executable)) {
             string windowsDefault = @"C:\Program Files (x86)\Godot\Godot_v4.6.1-stable_mono_win64_console.exe";
             executable = OperatingSystem.IsWindows() && File.Exists(windowsDefault) ? windowsDefault : "godot";
+        }
+
+        string? logFolderPath = Environment.GetEnvironmentVariable("GODOT_TEST_LOG_OUTPUT");
+        if (string.IsNullOrWhiteSpace(logFolderPath)) {
+            logFolderPath = Path.Combine(AppContext.BaseDirectory, "logs");
         }
 
         using TcpListener listener = new(IPAddress.Loopback, 0);
