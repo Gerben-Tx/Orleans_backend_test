@@ -16,25 +16,15 @@ services:
       - ./grafana/data:/var/lib/grafana
     ports:
       - "3000:3000"
-  
-  pr-agent:
-    image: pragent/pr-agent:latest
-    volumes:
-      - ./:/repo
-    working_dir: /repo
-    #    entrypoint: [ "/bin/bash" ]
-    #    tty: true
-    entrypoint: [ "/bin/bash", "-c" ]
-    command: [ "python /app/pr_agent/cli.py --pr_url master review" ]
-    environment:
-      - CONFIG__GIT_PROVIDER=local
-      - CONFIG__MODEL=openai/gpt-6.1-terra
-      - OPENAI__KEY="${OPENAI_KEY}"
-#      - CONFIG__MODEL=ollama/deepseek-r1:7b-qwen-distill-q4_K_M
-#      - CONFIG__FALLBACK_MODELS=[]
-#      - CONFIG__REASONING_EFFORT="none" # disable thinking for this example
-#      - CONFIG__CUSTOM_REASONING_MODE=true
-#      - CONFIG__ADDITIONAL_REASONING_EFFORT_MODELS=["ollama/deepseek-r1:7b-qwen-distill-q4_K_M"]
-#      - CONFIG__CUSTOM_MODEL_MAX_TOKENS=32768 # match the Ollama server's effective context window
-#      - CONFIG__DUPLICATE_PROMPT_EXAMPLES=true # will duplicate the examples in the prompt, to help the model to generate structured output
-#      - OLLAMA__API_BASE=http://host.docker.internal:11434
+
+#  pr-agent:
+#    image: pragent/pr-agent:latest
+#    volumes:
+#      - ./:/repo
+#    working_dir: /repo
+#    entrypoint: [ "/bin/bash", "-c" ]
+#    command: [ "python /app/pr_agent/cli.py --pr_url master review" ]
+#    environment:
+#      - CONFIG__GIT_PROVIDER=local
+#      - CONFIG__MODEL=openai/gpt-6.1-terra
+#      - OPENAI__KEY="${OPENAI_KEY}"
