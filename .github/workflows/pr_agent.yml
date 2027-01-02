@@ -1,7 +1,9 @@
 name: PR Agent
 on:
   issue_comment:
-    types: [created]
+    types: [ created, edited ]
+  pull_request_review_comment:
+    types: [ created, edited ]
 jobs:
   pr_agent_job:
     if: ${{ github.event.issue.pull_request && github.event.sender.type != 'Bot' && github.event.comment.author_association == 'OWNER' }}

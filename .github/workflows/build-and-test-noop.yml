@@ -11,7 +11,7 @@ on:
       - '**.csproj'
   pull_request:
     branches: [ master ]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [ opened, synchronize, reopened, ready_for_review ]
     paths-ignore:
       - '**.cs'
       - '**.csproj'
@@ -21,10 +21,10 @@ jobs:
 
     name: build-and-test-${{matrix.os}}
     if: github.event.pull_request.draft == false
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
+        os: [ ubuntu-latest, windows-latest, macOS-latest ]
     
     steps:
       - run: echo "No relevant changes; tests skipped"
