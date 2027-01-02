@@ -293,3 +293,5 @@ coveragereport/
 
 prometheus/data
 grafana/data
+review.md
+secrets/
