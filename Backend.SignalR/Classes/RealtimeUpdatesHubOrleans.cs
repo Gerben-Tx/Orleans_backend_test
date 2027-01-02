@@ -83,10 +83,12 @@ public class RealtimeUpdatesHubOrleans : RealtimeUpdatesHub<IRealtimeUpdatesClie
     public async Task SendTickOffset(
         string groupName,
         string playerId,
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     ) {
-        Logger.LogDebug($"SendTickOffset received: {groupName}, {playerId}, {tickOffset}");
+        Logger.LogDebug($"SendTickOffset received: {groupName}, {playerId}, {tickOffset}, {serverTicks}");
 
-        await _realtimeUpdatesHubClientContext.Clients.Group(groupName).TickOffsetChanged(playerId, tickOffset);
+        await _realtimeUpdatesHubClientContext.Clients.Group(groupName)
+            .TickOffsetChanged(playerId, tickOffset, serverTicks);
     }
 }

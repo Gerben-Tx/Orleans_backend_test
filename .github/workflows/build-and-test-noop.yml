@@ -9,12 +9,14 @@ on:
     paths-ignore:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
   pull_request:
     branches: [ master ]
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths-ignore:
       - '**.cs'
       - '**.csproj'
+      - '.github/workflows/**'
 
 jobs:
   build-and-test:

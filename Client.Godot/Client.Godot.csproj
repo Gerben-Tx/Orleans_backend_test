@@ -3,6 +3,14 @@
         <TargetFramework>net8.0</TargetFramework>
         <EnableDynamicLoading>true</EnableDynamicLoading>
         <Nullable>enable</Nullable>
+        <Configurations>Debug;ExportDebug;ExportRelease;Release;Testing</Configurations>
+        <Platforms>AnyCPU</Platforms>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)' == 'Testing' ">
+        <DebugSymbols>true</DebugSymbols>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+        <DefineConstants>GODOT;GODOT_WINDOWS;GODOT_PC;GODOT4;GODOT4_6;GODOT4_6_1;GODOT4_OR_GREATER;GODOT4_0_OR_GREATER;GODOT4_1_OR_GREATER;GODOT4_2_OR_GREATER;GODOT4_3_OR_GREATER;GODOT4_4_OR_GREATER;GODOT4_5_OR_GREATER;GODOT4_6_OR_GREATER;GODOT4_6_0_OR_GREATER;GODOT4_6_1_OR_GREATER;TRACE;TOOLS;TESTING</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.9"/>
@@ -12,11 +20,12 @@
         <ProjectReference Include="..\Backend.SignalR.SharedContracts\Backend.SignalR.SharedContracts.csproj"/>
         <ProjectReference Include="..\Shared.Pathfinding\Shared.Pathfinding.csproj"/>
     </ItemGroup>
-    <ItemGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'ExportDebug'">
+    <ItemGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'ExportDebug' Or '$(Configuration)' == 'Testing'">
         <PackageReference Include="CommandLineParser" Version="2.9.1"/>
         <PackageReference Include="RandomFriendlyNameGenerator" Version="1.0.9"/>
     </ItemGroup>
-    <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(Configuration)' != 'ExportDebug' And '$(Configuration)' != 'Testing'">
         <Compile Remove="Classes\Debug\*"/>
+        <Compile Remove="Testing\*"/>
     </ItemGroup>
 </Project>

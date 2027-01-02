@@ -23,7 +23,7 @@ $processes = @()
 for ($i = 1; $i -le $Count; $i++) {
     $clientName = "HeadlessClient_$i_$([Guid]::NewGuid().ToString("N").Substring(0, 8))"
 
-    $argumentList = "--headless --path `"$ProjectPath`" --loginName `"$clientName`""
+    $argumentList = "--headless --path `"$ProjectPath`" --loginName `"$clientName`" --enableHeadlessAutoMovement"
 
     if ($PSBoundParameters.ContainsKey("Chunk")) {
         $argumentList += " --chunk $Chunk"
@@ -45,6 +45,10 @@ for ($i = 1; $i -le $Count; $i++) {
         -NoNewWindow
 
     $processes += $process
+
+    
+    #Write-Host "Waiting for 10 seconds..."
+    #Start-Sleep -Seconds 10
 }
 
 Write-Host "Started $($processes.Count) clients."

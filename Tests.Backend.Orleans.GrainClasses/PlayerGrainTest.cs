@@ -641,23 +641,37 @@ public class PlayerGrainTest : TestKitBase {
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);
-        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<ulong>()))
             .Returns(Task.CompletedTask);
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
 
+        // Act
+        int pings = 0;
         for (currentTick = 0; currentTick <= 50; currentTick++) {
             await grain.OnTickAsync();
-        }
-
-        // Act
-        await grain.OnPong(0);
-        for (int sampleIndex = 1; sampleIndex <= 10; sampleIndex++) {
-            await grain.OnPong(sampleIndex);
+            if (currentTick % 5 == 0) {
+                // We only send out pings on every 5th tick
+                // So a pong should be received around that time
+                await grain.OnPong(pings++);
+            }
         }
 
         // Assert
-        realtimeUpdatesMock.Verify(x => x.SendTickOffset(playerId, playerId, It.IsAny<int>()), Times.Once);
+        realtimeUpdatesMock.Verify(
+            x => x.SendTickOffset(playerId, playerId, It.IsAny<int>(), It.IsAny<ulong>()),
+            Times.Once);
+        // We expect 1 SendTickOffset when the tick reaches 50
+        // Because the _tickOffset must be -1 and is calculated after 10 samples have been collected
+        // Each sample is created on the 5th tick (and tick 0)
+        // So 10 * 5 = 50 ticks - 1 tick for tick 0 = 45 ticks.
+        // At 45 ticks, the _tickOffset is calculated
+        // Now we have to wait until currentTick % (_tickManager.GetTicksPerSecond() * 2) == 0
+        // which is when currentTick = 50
     }
 
     [Fact]
@@ -670,7 +684,11 @@ public class PlayerGrainTest : TestKitBase {
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);
-        realtimeUpdatesMock.Setup(x => x.SendTickOffset(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+        realtimeUpdatesMock.Setup(x => x.SendTickOffset(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int>(),
+                It.IsAny<ulong>()))
             .Returns(Task.CompletedTask);
         PlayerGrain grain = await Silo.CreateGrainAsync<PlayerGrain>(Guid.NewGuid());
         string playerId = grain.GetPrimaryKeyString();
@@ -688,17 +706,13 @@ public class PlayerGrainTest : TestKitBase {
         }
 
         // Assert
-        realtimeUpdatesMock.Verify(
-            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
-            Times.Once);
-
         // The latest ten completed samples are retained and each subsequent pong refreshes the estimate.
         currentTick = 50;
         await grain.OnTickAsync();
         await grain.OnPong(10);
         realtimeUpdatesMock.Verify(
-            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1)),
-            Times.Exactly(2));
+            x => x.SendTickOffset(playerId, playerId, It.Is<int>(offset => offset >= 1), currentTick),
+            Times.Exactly(1));
     }
 
     [Fact]
@@ -737,7 +751,10 @@ public class PlayerGrainTest : TestKitBase {
         Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
         tickManagerMock.Setup(x => x.GetTicks())
             .Returns(currentTick)
-            .Verifiable(Times.Once);
+            .Verifiable(Times.Exactly(2)); // 2 times in OnTickAsync method
+        tickManagerMock.Setup(x => x.GetTicksPerSecond())
+            .Returns(5)
+            .Verifiable(Times.Exactly(3)); // 2 times for PlayerGrain constructor and once in the OnTickAsync method
 
         // Eventually called by the grain when applying the input
         Mock<IPathfindingService> pathfindingServiceMock = Silo.AddServiceProbe<IPathfindingService>();
@@ -780,6 +797,7 @@ public class PlayerGrainTest : TestKitBase {
         ulong currentTick = 0;
         Mock<ITickManager> tickManagerMock = Silo.AddServiceProbe<ITickManager>();
         tickManagerMock.Setup(x => x.GetTicks()).Returns(() => currentTick);
+        tickManagerMock.Setup(x => x.GetTicksPerSecond()).Returns(5);
         Mock<IRealtimeUpdatesOrleans> realtimeUpdatesMock = Silo.AddServiceProbe<IRealtimeUpdatesOrleans>();
         realtimeUpdatesMock.Setup(x => x.SendPing(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
             .Returns(Task.CompletedTask);

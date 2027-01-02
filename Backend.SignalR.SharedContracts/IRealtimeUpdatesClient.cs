@@ -31,6 +31,7 @@ public interface IRealtimeUpdatesClient {
 
     Task TickOffsetChanged(
         string playerId,
-        int tickOffset
+        int tickOffset,
+        ulong serverTicks
     );
 }

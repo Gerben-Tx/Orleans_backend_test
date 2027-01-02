@@ -7,7 +7,7 @@ services:
       - ./prometheus/data:/prometheus
     ports:
       - "9090:9090"
-    
+  
   grafana:
     image: grafana/grafana
     container_name: orleans_backend_test-grafana
@@ -16,3 +16,15 @@ services:
       - ./grafana/data:/var/lib/grafana
     ports:
       - "3000:3000"
+
+#  pr-agent:
+#    image: pragent/pr-agent:latest
+#    volumes:
+#      - ./:/repo
+#    working_dir: /repo
+#    entrypoint: [ "/bin/bash", "-c" ]
+#    command: [ "python /app/pr_agent/cli.py --pr_url master review" ]
+#    environment:
+#      - CONFIG__GIT_PROVIDER=local
+#      - CONFIG__MODEL=openai/gpt-6.1-terra
+#      - OPENAI__KEY="${OPENAI_KEY}"
